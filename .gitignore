@@ -6,6 +6,6 @@
 !/work/speed-check.cjs
 !/work/replay-layout-check.cjs
 __pycache__/
-*.py[cod]
+*.py[co]
 .DS_Store
 Thumbs.db
