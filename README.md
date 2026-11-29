@@ -1,0 +1,22 @@
+# 轨谱 OrbitChart
+
+OrbitChart 1.4 是 Windows x64 本地舞萌谱面工坊，可导入、编辑 Simai 谱面，运行无理检测，播放带配乐的谱面并导出 MP4 回放。应用支持独立流速、打击音分组开关、实时达成率，以及可分别开关的判定分区边界和区号。
+
+## 在 Windows 上运行
+
+完整克隆本仓库，然后双击 [OrbitChart.exe](outputs/OrbitChart/OrbitChart.exe)。程序自带 Python 运行环境，使用本机 Microsoft Edge 或 Chrome 打开界面。
+
+[使用说明](outputs/OrbitChart/使用说明.txt) · [曲库、音效与第三方组件来源](outputs/OrbitChart/来源.txt)
+
+## 仓库内容
+
+| 路径 | 内容 |
+| --- | --- |
+| `outputs/OrbitChart/app` | Windows 启动器源码、本地服务、Simai 谱面解析 |
+| `outputs/OrbitChart/ui` | 工作台、播放器、音效、达成率及视频导出 |
+| `outputs/OrbitChart/engine` | 无理检测及判定模型 |
+| `outputs/OrbitChart/library` | 截至日版 MAGiCAL 的曲库快照，含 1,975 张 MASTER / Re:MASTER 谱面和 1,797 个条目的本地配乐 |
+| `outputs/OrbitChart/runtime` | Windows 运行环境 |
+| `work` | 发行包构建与流速、达成率回归脚本 |
+
+在 Windows 仓库根目录运行 `node work/speed-check.cjs` 和 `node work/achievement14_qa.cjs` 可检查流速和计分模型。运行 `python work/bundle_audio.py` 可重建并校验完整的便携 ZIP 包。

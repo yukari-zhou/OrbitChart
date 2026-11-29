@@ -1,0 +1,10 @@
+/outputs/*
+!/outputs/OrbitChart/
+/work/*
+!/work/bundle_audio.py
+!/work/achievement14_qa.cjs
+!/work/speed-check.cjs
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db

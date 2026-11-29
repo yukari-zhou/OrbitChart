@@ -1,0 +1,14 @@
+{
+  "snapshot": "2026-11-29",
+  "files": 1797,
+  "master": 1797,
+  "remaster": 178,
+  "magical": 45,
+  "sega_listed": 1747,
+  "sega_matched": 1747,
+  "sega_source": "https://maimai.sega.jp/data/maimai_songs.json",
+  "unmatched": [],
+  "audio_files": 1797,
+  "charts_with_audio": 1975,
+  "audio_bytes": 8254661471
+}

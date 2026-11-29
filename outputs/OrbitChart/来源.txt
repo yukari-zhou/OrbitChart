@@ -1,0 +1,84 @@
+数据与实现来源
+
+SEGA 日本站曲目表（曲名、谱型及难度核对）
+https://maimai.sega.jp/data/maimai_songs.json
+
+SimaiHub（曲目归档、转换谱面）
+https://simaihub.dev/
+https://simaihub.dev/api/charts
+
+Neskol / Maichart-Converts（补充历史谱面）
+https://github.com/Neskol/Maichart-Converts/tree/e164add85213bab150e1487d5eb15ccb631aedb9
+该来源的说明见仓库 Readme.md。
+
+INOTE / ADX Chart Archive（Dear Player 2、OV3RCLOCK）
+https://adxdls.saop.cc/charts/12023
+https://adxdls.saop.cc/charts/12024
+归档站目录元数据署名 adxdls.saop.cc，CC BY 4.0。音乐与谱面权利归各权利人。
+
+simai Wiki 社区抄谱（2026-11-28 发布）
+https://w.atwiki.jp/simai/pages/1926.html
+https://w.atwiki.jp/simai/pages/1930.html
+谱句语法参考 https://w.atwiki.jp/simai/pages/1003.html
+
+Minepig / MaiMuriDX
+https://github.com/Minepig/MaiMuriDX/tree/0ebab7ff6853a159ef6af76d9e3c43b23157bb5e
+engine 下的检测模块、传感器模型、参数、轨迹几何与随附 svg 模块取自此版本。轨谱通过 app/chart.py 接入音符模型和动作模拟，使用自己的时间轴、源位置映射、导入编辑界面与画布播放器。引擎作者的说明见 engine/README.md。
+
+CPython 3.12.10 Windows x64 嵌入式发行包，Python Software Foundation
+https://www.python.org/downloads/release/python-31210/
+许可文本见 runtime/LICENSE.txt。
+
+fflate 0.8.2，Arjun Barrett，MIT License
+https://github.com/101arrowz/fflate
+压缩包导入组件及许可见 ui/fflate.js 与 ui/fflate-LICENSE.txt。
+
+折光回路 · Prism Circuit 是本应用的原创演示谱及合成伴奏。
+
+
+本地配乐与视觉参考（1.1）
+1,792 个曲目／谱型使用 SimaiHub 同 ID 谱包的原始音轨。另有 3 个来自 INOTE 归档的同 ID 音轨。每个本地文件的下载来源和摘要见 library/audio-index.json。
+＼ﾕｰﾓｱ／ 使用背面８回宙返り发布的演唱版音轨。以 MASTER 回放比对全曲波形和节拍，保留原始 AAC 音频。
+https://www.nicovideo.jp/watch/sm45664103
+https://www.bilibili.com/video/BV1ZH1pzxEkD
+Unfollow 使用 whatWF 在 MajdataNet 曲包中提供的同曲音轨。采用 simai Wiki 的 MASTER 谱句，以 MASTER 回放校准音乐起点。
+https://majdata.net/api3/api/maichart/2b7b7588-d8c8-4b09-b6ea-083435156314/track
+https://www.bilibili.com/video/BV16j1pzfENr
+上述两条回放用于比对音乐、音符尺寸和判定反馈。音乐、谱面及名称的权利归相应权利人。
+
+音符绘图参考 SEGA 官方操作示意，与 MaiMuriDX 540 像素坐标系中 Tap、Hold、星形和 Slide 的显示比例。圆盘、音符与判定特效由本应用使用 Canvas 绘制。
+https://maimai.sega.jp/play/howto/
+
+1.2 版音画反馈
+本应用依据 SEGA 玩法示意与游戏回放自行绘制八键圆盘、经典尖角星、轨迹箭头、正六边形 Hold 端头与命中动画。
+https://maimai.sega.jp/play/howto/
+音符音效采样取自 TeamMajdata / MajdataPlay 的 StreamingAssets/SFX，版本 59262ab82dce0e64f6a659342222c97cf3bfdf26。随包保留源 WAV 文件及上游 GPL-3.0 许可文本 ui/sfx/MajdataPlay-LICENSE.txt。播放器自行实现事件调度、分组音量与静音控制。
+https://github.com/TeamMajdata/MajdataPlay/tree/59262ab82dce0e64f6a659342222c97cf3bfdf26/Assets/StreamingAssets/SFX
+
+1.3 版流速与音画校准
+外圈和 Touch 的菜单均采用 SEGA 公布的 1.00 至 10.00 与 SONIC 共 38 个档位。
+https://info-maimai.sega.jp/4170/
+各档接近时间参考下列作者发布的换算，另用明确标有 1.00 和 7.50 档的机台实拍测量外圈移动速度。两档测得的中位速度与本应用的差距约为 3.5% 和 2.5%。SONIC 接近时间使用换算估计值。
+https://cjfh.uk/rhythm-game-speed/
+https://www.bilibili.com/video/BV1QD4y1i7iG/
+https://www.bilibili.com/video/BV1bUVw6sE3i/
+在前列 Unfollow、＼ﾕｰﾓｱ／ 两段谱面回放中，以 360 像素圆盘画面和约 320 像素的判定圈为基准，普通 Tap 亮边外径的中位数约为 34.5 像素，Hold 中段宽度约为 34 像素。1.3 版按二者的相对尺寸绘制，略压低音符常驻描边和高光，保留命中短闪。Touch 聚拢、金星、四色长按和烟花均为重新绘制。打击音沿用上列开源样本，参考相同回放中的独立 Tap、Touch 调整起音与尾音。本地设备的色彩与扬声器会影响观感和听感。
+
+1.4 版音效、达成率与视频
+正解音、普通与 EX 判定音、Touch、绝赞欢呼、滑动音和绝赞滑动的各阶段采样取自 MajdataView v4.4.0 发布包的 SFX 目录。发行包随附的 LICENSE_MajdataEdit 保存在 ui/sfx/MajdataView-LICENSE.txt。本版使用文件名带 _classic 的 WAV；Touch Hold 上升音及烟花继续使用前列 MajdataPlay 样本。
+https://github.com/LingFeng-bbben/MajdataView/releases/tag/v4.4.0
+https://github.com/LingFeng-bbben/MajdataEdit/blob/master/SoundEffect.cs
+在前列两段回放中，以分离伴奏后的独立 Tap、星头、Hold、Touch 和 BREAK 的波形对齐核对音色、音量与落点。欢呼和正解音均与回放中的相应声音匹配，文件出处为上述社区发行包。SEGA 对正解音量、TAP 成功音和各类判定声的设置说明如下。
+https://info-maimai.sega.jp/3034/
+https://info-maimai.sega.jp/3737/
+达成率使用 maimai DX 的基础分与 BREAK 奖励计算。SEGA 对 101.0000% 的说明与社区分值、模拟判定实现见下列来源。
+https://maimai.sega.jp/news/2019-08-07/
+https://github.com/SpiritsUnite/maimai-score-details
+https://github.com/TeamMajdata/MajdataPlay/blob/59262ab82dce0e64f6a659342222c97cf3bfdf26/Assets/Scripts/Scenes/Game/ObjectCounter.cs
+视频使用浏览器的 WebCodecs 与 Web Audio 离线编码，通过 mp4-muxer 5.2.2 封装为 MP4。第三方许可证位于 ui/vendor/mp4-muxer-LICENSE.txt。
+https://github.com/Vanilagy/mp4-muxer
+
+判定分区轮廓按 MajdataPlay 的 JudgeAreas.fbx 碰撞网格以及场景的缩放、旋转与位置换算。A、B、D、E 四类各含八块感应区，区号可以单独开关。中心合计为谱面的 C 区，画面区分左右两块感应区。SEGA 对扇形 Slide 涉及的 A、B、D 传感器位置另有示意图。
+https://github.com/TeamMajdata/MajdataPlay/blob/59262ab82dce0e64f6a659342222c97cf3bfdf26/Assets/Models/JudgeAreas.fbx
+https://github.com/TeamMajdata/MajdataPlay/blob/59262ab82dce0e64f6a659342222c97cf3bfdf26/Assets/Scenes/Init.unity
+https://maimai.sega.jp/news/2019-08-07/

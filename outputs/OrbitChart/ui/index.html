@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>轨谱 Orbit · 舞萌谱面工坊</title>
+    <link rel="icon" href="/ui/icon.ico" />
+    <link rel="stylesheet" href="/ui/style.css" />
+    <script defer src="/ui/fflate.js"></script>
+    <script defer src="/ui/approach.js"></script>
+    <script defer src="/ui/touch.js"></script>
+    <script defer src="/ui/sensors.js"></script>
+    <script defer src="/ui/achievement.js"></script>
+    <script defer src="/ui/render.js"></script>
+    <script defer src="/ui/hitsounds.js"></script>
+    <script defer src="/ui/vendor/mp4-muxer.js"></script>
+    <script defer src="/ui/replay-export.js"></script>
+    <script defer src="/ui/studio.js"></script>
+    <script defer src="/ui/replay-ui.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="logo"></span><b>轨谱<span>ORBIT</span></b>
+      </div>
+      <nav aria-label="主导航">
+        <button id="navStudio" class="nav selected" data-i="studio">
+          工作台</button
+        ><button id="navLibrary" class="nav" data-i="library">本地曲库</button
+        ><button id="navDrafts" class="nav" data-i="folder">我的草稿</button>
+      </nav>
+      <button
+        class="help icon"
+        id="help"
+        aria-label="使用说明"
+        title="使用说明"
+        data-i="help"
+      ></button>
+    </header>
+    <main>
+      <section id="studio">
+        <div class="pagehead">
+          <div>
+            <div class="eyebrow"><i></i> CHART STUDIO</div>
+            <h1>谱面工作台</h1>
+          </div>
+          <div class="actions">
+            <button id="newChart" data-i="plus">新建</button
+            ><button id="importChart" data-i="import">导入谱面</button
+            ><button class="primary" id="exportChart" data-i="export">
+              导出谱面
+            </button>
+          </div>
+        </div>
+        <div class="workspace">
+          <article class="preview card">
+            <div class="cardhead">
+              <h2><i data-i="disc"></i>圆盘预览</h2>
+              <div class="soundTools" id="soundTools">
+                <button
+                  id="sfx"
+                  type="button"
+                  role="switch"
+                  aria-label="音符音效"
+                  aria-checked="true"
+                >
+                  <span class="switchTrack" aria-hidden="true"></span>
+                  <span><span class="sfxQualifier">音符</span>音效</span>
+                  <b id="sfxState">开</b>
+                </button>
+                <button
+                  id="sfxSettings"
+                  type="button"
+                  aria-label="音符音效设置"
+                  aria-expanded="false"
+                  aria-controls="sfxPanel"
+                  title="音符音效设置"
+                >
+                  ▾
+                </button>
+                <div id="sfxPanel" class="sfxPanel" hidden>
+                  <label class="volumeLabel" for="sfxVolume"
+                    >音效音量
+                    <output id="sfxVolumeValue" for="sfxVolume"
+                      >85%</output
+                    ></label
+                  >
+                  <input
+                    id="sfxVolume"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value="85"
+                  />
+                  <div class="sfxTypes">
+                    <label
+                      ><input id="sfxTap" type="checkbox" checked />Tap /
+                      Hold</label
+                    >
+                    <label
+                      ><input
+                        id="sfxSlide"
+                        type="checkbox"
+                        checked
+                      />Slide</label
+                    >
+                    <label
+                      ><input
+                        id="sfxTouch"
+                        type="checkbox"
+                        checked
+                      />Touch</label
+                    >
+                    <label
+                      ><input
+                        id="sfxBreak"
+                        type="checkbox"
+                        checked
+                      />Break</label
+                    >
+                  </div>
+                </div>
+              </div>
+              <button
+                id="recordReplay"
+                type="button"
+                class="recordControl"
+                aria-label="录制回放视频"
+                title="导出带达成率和声音的回放视频"
+              >
+                <i aria-hidden="true"></i>录制
+              </button>
+              <button
+                id="previewPlay"
+                class="icon"
+                aria-label="播放预览"
+                title="播放预览"
+                data-i="play"
+              ></button>
+              <button
+                class="icon"
+                id="expand"
+                aria-label="全屏预览"
+                title="全屏预览"
+                data-i="expand"
+              ></button>
+            </div>
+            <div id="stage" tabindex="-1" title="全屏时点击圆盘播放或暂停">
+              <canvas id="ring" aria-label="八键圆盘谱面预览"></canvas>
+              <div
+                class="stageScore"
+                title="自动判定累计取得的达成率，含绝赞加分"
+              >
+                <span>达成率</span>
+                <output
+                  id="achievementValue"
+                  aria-label="当前达成率"
+                  aria-live="off"
+                  >0.0000%</output
+                >
+              </div>
+              <div class="stageTop">
+                <span class="auto"><i></i>AUTO PLAY</span
+                ><span class="stageBpm"><b id="currentBpm">—</b> BPM</span>
+              </div>
+              <div class="stageBottom">
+                <div class="stageStatus">
+                  <span id="stageState">已暂停</span>
+                  <label class="sensorSwitch" title="显示触区边界">
+                    <input
+                      type="checkbox"
+                      id="sensorOverlay"
+                      role="switch"
+                    />判定分区
+                  </label>
+                  <label
+                    class="sensorSwitch"
+                    title="在分区内显示 A1、B2 等区号"
+                  >
+                    <input
+                      type="checkbox"
+                      id="sensorLabels"
+                      role="switch"
+                      disabled
+                    />区号
+                  </label>
+                </div>
+                <span id="stageTime">00:00.00</span>
+              </div>
+            </div>
+            <div class="visualControls">
+              <div class="flowControl">
+                <label for="flow">音符流速</label>
+                <input
+                  id="flow"
+                  type="range"
+                  min="1"
+                  max="10.25"
+                  step=".25"
+                  value="6"
+                  aria-label="音符流速"
+                />
+                <output id="flowValue" for="flow">6.00</output>
+              </div>
+              <div>
+                <label for="touchFlow">Touch 流速</label>
+                <select id="touchFlow"></select>
+              </div>
+              <div>
+                <label for="noteSize">音符大小</label>
+                <select id="noteSize"></select>
+              </div>
+            </div>
+            <div class="song">
+              <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="songtext">
+                <h3 id="songTitle">折光回路</h3>
+                <span id="songArtist">Orbit Studio</span>
+              </div>
+              <select id="difficulty" aria-label="当前难度"></select
+              ><button
+                id="metadata"
+                class="icon"
+                aria-label="谱面信息"
+                title="谱面信息"
+                data-i="sliders"
+              ></button>
+            </div>
+          </article>
+          <article class="editor card">
+            <div class="tabs">
+              <button id="codeTab" class="active" data-i="code">谱面编辑</button
+              ><button id="checkTab" data-i="pulse">
+                无理检测 <span id="reportCount"></span>
+              </button>
+            </div>
+            <div id="codePane">
+              <div class="sourcebar">
+                <span><i class="fileDot"></i> maidata.txt</span
+                ><span id="diffTag">MASTER</span>
+              </div>
+              <div class="codebox">
+                <div id="gutter" aria-hidden="true"></div>
+                <div class="codearea">
+                  <pre id="highlight" aria-hidden="true"></pre>
+                  <textarea
+                    id="source"
+                    spellcheck="false"
+                    aria-label="当前难度的 Simai 源码"
+                    wrap="off"
+                    autocomplete="off"
+                    autocapitalize="off"
+                  ></textarea>
+                </div>
+              </div>
+              <div class="tools">
+                <div class="toolhead">
+                  <strong>插入音符</strong
+                  ><label
+                    >键位
+                    <select id="lane" aria-label="插入音符的起始键位"></select
+                  ></label>
+                </div>
+                <div class="palette">
+                  <button data-note="tap"><i class="shape tap"></i>Tap</button
+                  ><button data-note="hold">
+                    <i class="shape hold"></i>Hold</button
+                  ><button data-note="slide">
+                    <i class="shape star">★</i>Slide</button
+                  ><button data-note="touch">
+                    <i class="shape touch">✧</i>Touch
+                  </button>
+                </div>
+              </div>
+              <div class="edstatus">
+                <span id="saveState">示例谱面</span
+                ><span id="cursor">行 1 · 列 1</span>
+              </div>
+            </div>
+            <div id="checkPane" hidden>
+              <div class="checkintro">
+                <div>
+                  <strong>无理配置检测</strong
+                  ><small>MaiMuriDX · 静态检查与动态模拟</small>
+                </div>
+                <button class="primary" id="runCheck" data-i="pulse">
+                  运行检测
+                </button>
+              </div>
+              <div id="results"></div>
+            </div>
+          </article>
+        </div>
+        <article class="transport card">
+          <div class="timehead">
+            <h2><i data-i="wave"></i>播放时间轴</h2>
+            <span
+              ><b id="clock">00:00.00</b> /
+              <span id="endTime">00:00</span></span
+            >
+          </div>
+          <div class="timeline">
+            <canvas id="density"></canvas
+            ><input
+              type="range"
+              id="seek"
+              step=".001"
+              min="0"
+              max="10"
+              value="0"
+              aria-label="播放位置"
+            />
+          </div>
+          <div class="transportrow">
+            <div class="playgroup">
+              <button
+                id="reset"
+                class="icon"
+                title="回到开头（Home）"
+                aria-label="回到开头"
+                data-i="rewind"
+              ></button
+              ><button id="play" class="play" data-i="play">播放</button
+              ><button id="attach" class="audioBtn" data-i="music">配乐</button>
+            </div>
+            <div class="settings">
+              <span id="audioStatus" role="status">正在准备配乐</span
+              ><label
+                >播放速度
+                <select id="rate"></select
+              ></label>
+            </div>
+          </div>
+        </article>
+        <div class="below">
+          <span id="counts"></span><span><kbd>Space</kbd> 播放 / 暂停</span>
+        </div>
+      </section>
+      <section id="library" hidden>
+        <div class="pagehead">
+          <div>
+            <div class="eyebrow"><i></i> CHART LIBRARY</div>
+            <h1>本地曲库</h1>
+          </div>
+          <span id="libStats"></span>
+        </div>
+        <div class="card libcard">
+          <div class="filters">
+            <input
+              type="search"
+              id="search"
+              placeholder="搜索曲名、艺术家或曲目 ID"
+              aria-label="搜索曲库"
+            /><select id="version" aria-label="版本"></select
+            ><select id="styleFilter" aria-label="谱面类型">
+              <option value="">全部谱型</option>
+              <option>DX</option>
+              <option>SD</option></select
+            ><select id="diffFilter" aria-label="难度">
+              <option value="">全部难度</option>
+              <option value="5">MASTER 紫谱</option>
+              <option value="6">Re:MASTER 白谱</option>
+            </select>
+          </div>
+          <div id="catalog"></div>
+          <div class="pager">
+            <span id="rangeText"></span><button id="prev">上一页</button
+            ><button id="next">下一页</button>
+          </div>
+        </div>
+      </section>
+      <section id="drafts" hidden>
+        <div class="pagehead">
+          <div>
+            <div class="eyebrow"><i></i> LOCAL PROJECTS</div>
+            <h1>我的草稿</h1>
+          </div>
+        </div>
+        <div id="draftList" class="card libcard"></div>
+      </section>
+    </main>
+    <dialog id="dialog">
+      <div class="dialoghead">
+        <h2 id="dialogTitle"></h2>
+        <button
+          class="icon"
+          id="closeDialog"
+          aria-label="关闭"
+          data-i="close"
+        ></button>
+      </div>
+      <div id="dialogBody"></div>
+    </dialog>
+    <dialog id="replayDialog" aria-labelledby="replayTitle">
+      <div class="dialoghead"><h2 id="replayTitle">导出回放视频</h2></div>
+      <form class="form" id="replayForm">
+        <label
+          >录制范围
+          <select id="replayRange">
+            <option value="all">整张谱面</option>
+            <option value="cursor">从当前位置到结尾</option>
+            <option value="segment">自选片段</option>
+          </select>
+        </label>
+        <div id="replayTimes" hidden>
+          <label
+            >起点（谱面秒）<input id="replayStart" type="number" step="any"
+          /></label>
+          <label
+            >终点（谱面秒）<input id="replayEnd" type="number" step="any"
+          /></label>
+        </div>
+        <p class="replayInfo" id="replayInfo"></p>
+        <progress
+          id="replayProgress"
+          max="1"
+          value="0"
+          hidden
+          aria-label="视频导出进度"
+        ></progress>
+        <p id="replayStatus" role="status"></p>
+        <div class="replayActions">
+          <button id="replayCancel" type="button">关闭</button>
+          <button id="replaySubmit" class="primary" type="submit">
+            导出 MP4
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <input
+      type="file"
+      id="chartFile"
+      accept=".txt,.simai,.zip,.adx,.ogg,.mp3,.wav,.m4a,.flac"
+      multiple
+      hidden
+    /><input type="file" id="audioFile" accept="audio/*,.ogg,.flac" hidden />
+    <script defer src="/ui/library.js"></script>
+  </body>
+</html>
