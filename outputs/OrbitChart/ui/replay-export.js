@@ -1,14 +1,50 @@
 "use strict";
 const ReplayExport = (() => {
-  const width = 1280,
-    height = 720,
-    fps = 30,
-    sampleRate = 48000;
+  const sampleRate = 48000;
+  const formats = [
+    {
+      id: "1080p60",
+      width: 1920,
+      height: 1080,
+      fps: 60,
+      bitrate: 12e6,
+      avc: "2a",
+      vp9: "41",
+    },
+    {
+      id: "1080p120",
+      width: 1920,
+      height: 1080,
+      fps: 120,
+      bitrate: 20e6,
+      avc: "33",
+      vp9: "50",
+    },
+    {
+      id: "1440p60",
+      width: 2560,
+      height: 1440,
+      fps: 60,
+      bitrate: 22e6,
+      avc: "33",
+      vp9: "50",
+    },
+    {
+      id: "1440p120",
+      width: 2560,
+      height: 1440,
+      fps: 120,
+      bitrate: 36e6,
+      avc: "34",
+      vp9: "51",
+    },
+  ].map(Object.freeze);
+  Object.freeze(formats);
   // 32 s divides evenly into video frames, 1024-sample AAC frames and 960-sample Opus frames.
   const blockSeconds = 32;
-  let codecProbe;
+  const codecs = new Map();
 
-  function canvas() {
+  function canvas({ width, height }) {
     const surface = document.createElement("canvas");
     surface.width = width;
     surface.height = height;
@@ -40,7 +76,7 @@ const ReplayExport = (() => {
     }
   }
 
-  async function chooseCodecs() {
+  async function chooseCodecs(format) {
     if (
       !window.VideoEncoder ||
       !window.AudioEncoder ||
@@ -50,25 +86,31 @@ const ReplayExport = (() => {
       throw Error(
         "当前浏览器缺少视频导出所需的编码器。请用新版 Edge 或 Chrome 打开轨谱。",
       );
+    const { width, height, bitrate, fps } = format;
     const base = {
       width,
       height,
-      bitrate: 3800000,
+      bitrate,
       framerate: fps,
       latencyMode: "realtime",
     };
-    const surface = canvas();
+    const surface = canvas(format);
     let video, audio;
     const candidates = [
-      { ...base, codec: "avc1.42001f", avc: { format: "avc" } },
-      { ...base, codec: "vp09.00.31.08" },
+      { ...base, codec: "avc1.4200" + format.avc, avc: { format: "avc" } },
+      { ...base, codec: "avc1.6400" + format.avc, avc: { format: "avc" } },
+      { ...base, codec: "vp09.00." + format.vp9 + ".08" },
     ];
     for (const v of candidates) {
       if (
         await works(
           VideoEncoder,
           v,
-          () => new VideoFrame(surface, { timestamp: 0, duration: 33333 }),
+          () =>
+            new VideoFrame(surface, {
+              timestamp: 0,
+              duration: Math.round(1e6 / fps),
+            }),
         )
       ) {
         video = v;
@@ -99,20 +141,27 @@ const ReplayExport = (() => {
     }
     if (!video || !audio)
       throw Error(
-        "当前浏览器没有可用的 MP4 音视频编码组合。请用新版 Edge 或 Chrome 打开轨谱。",
+        "此设备的编码器无法使用所选规格。可切换其他规格，或使用新版 Edge / Chrome。",
       );
     return { video, audio };
   }
 
-  function config() {
-    return (codecProbe ??= chooseCodecs().catch((error) => {
-      codecProbe = null;
-      throw error;
-    }));
+  function config(format) {
+    if (!formats.includes(format)) throw Error("未知的视频规格。");
+    if (!codecs.has(format)) {
+      codecs.set(
+        format,
+        chooseCodecs(format).catch((error) => {
+          codecs.delete(format);
+          throw error;
+        }),
+      );
+    }
+    return codecs.get(format);
   }
 
-  async function supported() {
-    const { video, audio } = await config();
+  async function supported(format = formats[0]) {
+    const { video, audio } = await config(format);
     return {
       video: video.codec.startsWith("avc") ? "H.264" : "VP9",
       audio: audio.codec === "opus" ? "Opus" : "AAC",
@@ -219,7 +268,9 @@ const ReplayExport = (() => {
     const fail = (error) => {
       if (!signal.aborted) failed.abort(error);
     };
-    const { video, audio } = await untilDone(config(), signal);
+    const format = options.format ?? formats[0];
+    const { width, height, fps } = format;
+    const { video, audio } = await untilDone(config(format), signal);
     const duration = (end - start) / rate;
     const samples = Math.ceil(duration * sampleRate),
       frames = Math.ceil(duration * fps);
@@ -227,7 +278,7 @@ const ReplayExport = (() => {
       throw Error("导出时间过长。");
     const hits = { ...HitAudio.defaults, ...options.hits };
     const cues = HitAudio.events(chart.notes);
-    const surface = canvas();
+    const surface = canvas(format);
     let writer,
       videoEncoder,
       audioEncoder,
@@ -279,8 +330,13 @@ const ReplayExport = (() => {
           }
         };
       }
+      let writtenFrames = 0;
+      const appendVideo = sink(muxer.addVideoChunk.bind(muxer));
       videoEncoder = new VideoEncoder({
-        output: sink(muxer.addVideoChunk.bind(muxer)),
+        output(chunk, meta) {
+          appendVideo(chunk, meta);
+          writtenFrames++;
+        },
         error: fail,
       });
       audioEncoder = new AudioEncoder({
@@ -355,6 +411,8 @@ const ReplayExport = (() => {
         Promise.all([videoEncoder.flush(), audioEncoder.flush()]),
         signal,
       );
+      if (writtenFrames !== frames)
+        throw Error("本机编码器遗漏了视频帧，请切换视频规格后重试。");
       muxer.finalize();
       await pending;
       signal.throwIfAborted();
@@ -376,5 +434,5 @@ const ReplayExport = (() => {
       surface.width = surface.height = 1;
     }
   }
-  return { supported, run };
+  return { formats, supported, run };
 })();

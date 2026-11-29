@@ -293,15 +293,25 @@ h2 i {
     width: 25px;
   }
 }
+.fieldLayout {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #0b1119;
+}
 #stage {
+  flex: 1 1 auto;
+  min-height: 0;
   height: clamp(298px, 42.5vh, 510px);
   container-type: inline-size;
   position: relative;
   background: radial-gradient(
     ellipse at 50% 51%,
-    #202c3c 38%,
-    #121a26 72%,
-    #0c121d 100%
+    #151e29 34%,
+    #0e151e 72%,
+    #090e15 100%
   );
   isolation: isolate;
   overflow: hidden;
@@ -322,12 +332,14 @@ h2 i {
 #ring {
   position: absolute;
   inset: 0;
-  width: calc(100% - 94px);
+  margin: auto;
+  width: calc(100% - 272px);
   height: 100%;
 }
 .stageScore {
   position: absolute;
-  right: 14px;
+  right: 13px;
+  width: 118px;
   top: 50%;
   transform: translateY(-50%);
   display: grid;
@@ -342,20 +354,62 @@ h2 i {
   font: 600 clamp(15px, 3cqw, 24px) var(--mono);
   font-variant-numeric: tabular-nums;
 }
-@container (max-width: 450px) {
+#noteCounts {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+#noteCounts div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px;
+}
+#noteCounts dt {
+  color: #99a3b2;
+}
+#noteCounts dd {
+  margin: 0;
+  color: #cbd1dc;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 630px) {
   #ring {
-    top: 27px;
     width: 100%;
-    height: calc(100% - 45px);
   }
   .stageScore {
-    left: 50%;
-    right: auto;
-    top: 15px;
-    transform: translateX(-50%);
+    position: static;
+    width: auto;
+    transform: none;
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
-    white-space: nowrap;
+    justify-content: center;
+    gap: 1px 6px;
+    border-top: 1px solid #73859420;
+    padding: 5px 12px 7px;
+  }
+  #noteCounts {
+    flex: 0 0 100%;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px 6px;
+  }
+  #noteCounts div {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+@container (min-width: 900px) {
+  .stageScore {
+    right: 3.5%;
+    width: clamp(145px, 11cqw, 205px);
+  }
+  #noteCounts {
+    font-size: clamp(12px, 1cqw, 17px);
+    gap: 7px;
   }
 }
 .recordControl {
@@ -1021,9 +1075,10 @@ dialog::backdrop {
 .preview:fullscreen .song {
   background: white;
 }
-.preview:fullscreen #stage canvas {
-  width: 100%;
-  height: 100%;
+@container (min-width: 900px) {
+  #ring {
+    width: calc(100% - 34cqw);
+  }
 }
 @media (min-width: 1600px) {
   #stage {
@@ -1177,8 +1232,44 @@ dialog::backdrop {
 #stage:focus {
   outline: none;
 }
+.preview:fullscreen {
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: var(--chrome-height) minmax(0, 1fr) var(--chrome-height);
+  --chrome-height: 120px;
+  background: #0b1119;
+}
+.preview:fullscreen > .cardhead {
+  grid-area: 1 / 1;
+  align-self: start;
+}
+.preview:fullscreen > .fieldLayout {
+  grid-area: 2 / 1;
+}
+.preview:fullscreen > .visualControls {
+  grid-area: 3 / 1;
+  align-self: start;
+}
+.preview:fullscreen > .song {
+  grid-area: 3 / 1;
+  align-self: end;
+}
 .preview:fullscreen #stage {
   cursor: pointer;
+  height: 100%;
+}
+@container (max-width: 630px) {
+  .preview:fullscreen .stageScore {
+    position: absolute;
+    top: auto;
+    bottom: 34px;
+    left: 0;
+    right: 0;
+    border: 0;
+  }
+  .preview:fullscreen #ring {
+    height: max(1px, calc(100% - 192px));
+  }
 }
 .visualControls {
   display: flex;

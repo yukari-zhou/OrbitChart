@@ -4,7 +4,7 @@ const View = (() => {
   function canvasContext(canvas, fixedSize) {
     const w = fixedSize ? fixedSize.width : canvas.clientWidth,
       h = fixedSize ? fixedSize.height : canvas.clientHeight,
-      d = fixedSize ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+      d = fixedSize ? fixedSize.pixelRatio || 1 : window.devicePixelRatio || 1;
     if (
       canvas.width !== Math.round(w * d) ||
       canvas.height !== Math.round(h * d)
@@ -36,7 +36,7 @@ const View = (() => {
   const palettes = {
     tap: ["#ed3888", "#b42167", "#e98db5"],
     each: ["#ecae09", "#c37a0d", "#e9cf77"],
-    slide: ["#12cbd7", "#087a94", "#87d7df"],
+    slide: ["#08f7f5", "#128799", "#a1efef"],
     br: ["#f47718", "#c43c14", "#eeca56"],
   };
   const ink = "#231d32";
@@ -89,11 +89,11 @@ const View = (() => {
   }
   function reflection(c, x, y, centerX = 0) {
     const g = c.createLinearGradient(centerX - x, -y, centerX + x, y);
-    g.addColorStop(0, "#fff5ed4a");
-    g.addColorStop(0.28, "#fff5ed1e");
+    g.addColorStop(0, "#fff5ed5c");
+    g.addColorStop(0.28, "#fff5ed31");
     g.addColorStop(0.52, "#fff5ed00");
     g.addColorStop(0.84, "#fff5ed00");
-    g.addColorStop(1, "#fff5ed17");
+    g.addColorStop(1, "#fff5ed23");
     return g;
   }
   function star(c, x, y, r, colors, rotation, double = false) {
@@ -205,12 +205,15 @@ const View = (() => {
           for (const branch of branches) {
             const [x, y, angle] = sample(branch, p);
             if (t >= start && p > 0) {
-              const tail = Math.min(p, 0.08 / n.lengths[j]);
+              const tail = Math.min(p, 0.055 / n.lengths[j]);
+              const [backX, backY] = sample(branch, p - tail);
+              const afterglow = c.createLinearGradient(backX, backY, x, y);
+              afterglow.addColorStop(0, colors[0] + "00");
+              afterglow.addColorStop(1, colors[2] + "b3");
               c.save();
               c.lineWidth = 3.5 * size;
               c.lineCap = "round";
-              c.strokeStyle = colors[2];
-              c.globalAlpha *= 0.65;
+              c.strokeStyle = afterglow;
               c.beginPath();
               for (let i = 0; i < 6; i++) {
                 const [tx, ty] = sample(branch, p - tail * (1 - i / 5));
@@ -289,6 +292,7 @@ const View = (() => {
       c.shadowBlur = 0;
       band(c, contour, 25.8, 15.3, "#dfcad9");
       band(c, contour, 24.1, 16.8, gloss(c, 24, colors));
+      band(c, contour, 24.1, 16.8, "#fff3f20d");
       band(c, contour, 22.8, 19.4, reflection(c, 14, 16));
       for (let i = 0; i < 4; i++) {
         const a = ((n.key * 45 + i * 90 - 22.5) * Math.PI) / 180;
@@ -344,6 +348,7 @@ const View = (() => {
     c.shadowBlur = 0;
     band(c, contour, radius * 0.988, radius * 0.62, "#ddcbd9");
     band(c, contour, radius * 0.88, radius * 0.685, gloss(c, radius, colors));
+    band(c, contour, radius * 0.88, radius * 0.685, "#fff3f20d");
     // Map the screen light across the whole Hold, including both moving caps.
     const half = length / 2;
     const lightAngle = Math.PI / 4 - angle;
@@ -379,12 +384,12 @@ const View = (() => {
 
   function comboReadout(c, combo, t, count) {
     const age = count ? t - combo[count - 1] : 1;
-    const pop = 1 + 0.14 * clamp(1 - age / 0.13) ** 2;
+    const pop = 1 + 0.075 * clamp(1 - age / 0.13) ** 2;
     c.save();
     c.scale(pop, pop);
     c.textAlign = "center";
     c.textBaseline = "middle";
-    c.fillStyle = "#a4acb6";
+    c.fillStyle = "#76818d";
     c.font = "800 10px 'Segoe UI',sans-serif";
     c.fillText("COMBO", 0, -17);
     c.font = "italic 900 35px Arial,sans-serif";
@@ -392,7 +397,7 @@ const View = (() => {
     c.strokeStyle = "#0a0c1a";
     c.lineWidth = 4;
     c.strokeText(String(count), 0, 5);
-    c.fillStyle = age < 0.085 ? "#fff1a0" : "#dadde6";
+    c.fillStyle = age < 0.085 ? "#aba392" : "#939aa6";
     c.fillText(String(count), 0, 5);
     c.restore();
   }
@@ -552,6 +557,28 @@ const View = (() => {
     stroke(c, "#ffc319", 2.6);
     c.restore();
   }
+  // Short etched marks live in the unused margins, outside the outer notes.
+  function sideDecor(c, x, y, height, direction) {
+    const unit = Math.min(height / 510, 1.7);
+    c.save();
+    c.translate(x, y);
+    c.scale(direction * unit, unit);
+    const fade = c.createLinearGradient(0, -105, 0, 105);
+    fade.addColorStop(0, "#8bb4bd00");
+    fade.addColorStop(0.5, "#8bb4bd39");
+    fade.addColorStop(1, "#8bb4bd00");
+    c.beginPath();
+    c.moveTo(0, -105);
+    c.lineTo(0, -23);
+    c.moveTo(0, 23);
+    c.lineTo(0, 105);
+    for (let i = -1; i <= 1; i++) {
+      c.moveTo(-3, i * 7 + 2);
+      c.lineTo(3, i * 7 - 2);
+    }
+    stroke(c, fade, 1.1);
+    c.restore();
+  }
   function render(
     canvas,
     chart,
@@ -564,6 +591,11 @@ const View = (() => {
     const { c, w, h } = canvasContext(canvas, options.viewport);
     if (!w || !h) return;
     const z = Math.min((h - 8) / 550, (w - 12) / 550);
+    const margin = (w - 546 * z) / 2;
+    if (margin > 16) {
+      sideDecor(c, Math.min(0.55 * margin, 70), h / 2, h, 1);
+      sideDecor(c, w - Math.min(0.55 * margin, 70), h / 2, h, -1);
+    }
     c.translate(w / 2, h / 2);
     c.scale(z, z);
     circle(c, 0, 0, 240, "#c0c3c9", 1.45);
@@ -583,7 +615,16 @@ const View = (() => {
     const outerLead = ClassicMotion.outerLead(flow);
     const touchLead = ClassicMotion.touchLead(touchFlow || flow);
     const latest = t + Math.max(outerLead, touchLead) / chart.minHs;
-    for (const n of chart.notes) {
+    // Prefix maxima keep a long Hold or Slide visible after later notes finish.
+    let first = 0,
+      last = chart.notes.length;
+    while (first < last) {
+      const mid = (first + last) >>> 1;
+      if (chart.endPrefix[mid] < t - 0.92) first = mid + 1;
+      else last = mid;
+    }
+    for (let i = first; i < chart.notes.length; i++) {
+      const n = chart.notes[i];
       if (n.t > latest) break;
       if (n.end < t - 0.92) continue;
       const inner = n.kind.startsWith("touch");
@@ -653,6 +694,11 @@ const View = (() => {
     c.fill();
   }
   function prepare(chart) {
+    let maxEnd = -Infinity;
+    chart.endPrefix = Float64Array.from(
+      chart.notes,
+      (n) => (maxEnd = Math.max(maxEnd, n.end)),
+    );
     chart.minHs = chart.notes.reduce((min, n) => Math.min(min, n.hs), 1);
     chart.arrowCounts = {};
     for (const [key, branches] of Object.entries(chart.paths || {})) {
@@ -721,5 +767,5 @@ const View = (() => {
     }
     return chart;
   }
-  return { render, timeline, prepare };
+  return { render, timeline, prepare, sideDecor };
 })();

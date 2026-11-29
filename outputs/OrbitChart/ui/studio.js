@@ -206,6 +206,29 @@ let chart = View.prepare({
   refresh = true,
   report = null;
 let achievement = Achievement.prepare(chart);
+let shownScore = null,
+  shownRow = -1;
+const counterValues = Achievement.types.map(([, label]) => {
+  const item = document.createElement("div");
+  const name = document.createElement("dt");
+  const value = document.createElement("dd");
+  name.textContent = label;
+  item.append(name, value);
+  $("noteCounts").append(item);
+  return value;
+});
+function updateScore(time) {
+  const row = Achievement.indexAt(achievement, time);
+  if (shownScore === achievement && row === shownRow) return;
+  shownScore = achievement;
+  shownRow = row;
+  $("achievementValue").textContent =
+    (achievement.values[row - 1] ?? 0).toFixed(4) + "%";
+  counterValues.forEach((value, i) => {
+    const current = achievement.counts[row * counterValues.length + i];
+    value.textContent = current + "/" + achievement.totals[i];
+  });
+}
 const payload = () => ({
   body: doc.get("inote_" + diff) || "",
   first: Number(doc.get("first_" + diff) || doc.get("first") || 0),
@@ -385,8 +408,7 @@ function frame() {
       sensors: showSensors,
       labels: showSensorLabels,
     });
-    $("achievementValue").textContent =
-      Achievement.at(achievement, audible).toFixed(4) + "%";
+    updateScore(audible);
     View.timeline($("density"), chart, time);
     $("seek").value = time;
     $("clock").textContent = $("stageTime").textContent = fmt(time);

@@ -1,6 +1,8 @@
 # 轨谱 OrbitChart
 
-OrbitChart 1.4 是 Windows x64 本地舞萌谱面工坊，可导入、编辑 Simai 谱面，运行无理检测，播放带配乐的谱面并导出 MP4 回放。应用支持独立流速、打击音分组开关、实时达成率，以及可分别开关的判定分区边界和区号。
+OrbitChart 1.5 是 Windows x64 本地舞萌谱面工坊，可导入、编辑 Simai 谱面，运行无理检测，播放带配乐的谱面并导出 MP4 回放。应用支持独立流速、打击音分组开关、实时达成率和 TAP / HOLD / TOUCH / SLIDE / BREAK 五类音符统计，以及可分别开关的判定分区边界和区号。
+
+圆盘在预览、全屏和视频中始终居中。实时播放跟随显示器刷新率。MP4 默认 1920 × 1080、60 帧/秒，另可选择 1080p120、1440p60 或 1440p120，配乐和打击音以 48 kHz 立体声混录。
 
 ## 在 Windows 上运行
 
@@ -19,4 +21,4 @@ OrbitChart 1.4 是 Windows x64 本地舞萌谱面工坊，可导入、编辑 Sim
 | `outputs/OrbitChart/runtime` | Windows 运行环境 |
 | `work` | 发行包构建与流速、达成率回归脚本 |
 
-在 Windows 仓库根目录运行 `node work/speed-check.cjs` 和 `node work/achievement14_qa.cjs` 可检查流速和计分模型。运行 `python work/bundle_audio.py` 可重建并校验完整的便携 ZIP 包。
+在 Windows 仓库根目录运行 `node work/speed-check.cjs` 和 `node work/achievement14_qa.cjs` 可检查流速和计分模型。运行 `python work/bundle_audio.py` 可重建并校验完整的便携 ZIP 包。已安装 Playwright 和 Microsoft Edge 的开发环境还可运行 `node work/replay-layout-check.cjs`，检查桌面、窄窗口和全屏的圆心位置。

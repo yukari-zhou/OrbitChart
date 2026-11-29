@@ -68,13 +68,18 @@ https://www.bilibili.com/video/BV1bUVw6sE3i/
 正解音、普通与 EX 判定音、Touch、绝赞欢呼、滑动音和绝赞滑动的各阶段采样取自 MajdataView v4.4.0 发布包的 SFX 目录。发行包随附的 LICENSE_MajdataEdit 保存在 ui/sfx/MajdataView-LICENSE.txt。本版使用文件名带 _classic 的 WAV；Touch Hold 上升音及烟花继续使用前列 MajdataPlay 样本。
 https://github.com/LingFeng-bbben/MajdataView/releases/tag/v4.4.0
 https://github.com/LingFeng-bbben/MajdataEdit/blob/master/SoundEffect.cs
-在前列两段回放中，以分离伴奏后的独立 Tap、星头、Hold、Touch 和 BREAK 的波形对齐核对音色、音量与落点。欢呼和正解音均与回放中的相应声音匹配，文件出处为上述社区发行包。SEGA 对正解音量、TAP 成功音和各类判定声的设置说明如下。
+在前列两段回放中，以分离伴奏后的独立 Tap、Slide Head、Hold、Touch 和 BREAK 的波形对齐核对音色、音量与落点。欢呼和正解音均与回放中的相应声音匹配，文件出处为上述社区发行包。SEGA 对正解音量、TAP 成功音和各类判定声的设置说明如下。
 https://info-maimai.sega.jp/3034/
 https://info-maimai.sega.jp/3737/
 达成率使用 maimai DX 的基础分与 BREAK 奖励计算。SEGA 对 101.0000% 的说明与社区分值、模拟判定实现见下列来源。
 https://maimai.sega.jp/news/2019-08-07/
 https://github.com/SpiritsUnite/maimai-score-details
 https://github.com/TeamMajdata/MajdataPlay/blob/59262ab82dce0e64f6a659342222c97cf3bfdf26/Assets/Scripts/Scenes/Game/ObjectCounter.cs
+1.5 的音符统计采用 TAP、HOLD、TOUCH、SLIDE、BREAK 五类。分类参考上述 ObjectCounter，另以落雪查分器和 OTOGE DB 的分项 Note 数进行比对。Chasing destiny 的 MASTER 依照该谱面明细核对为 1,002 个判定。
+https://maimai.lxns.net/api/v0/maimai/song/list?notes=true
+https://github.com/zvuc/otoge-db/blob/master/maimai/data/music-ex.json
+https://dxrating.net/zh-hans/songs/dsng_medbckme45/dx/master
+
 视频使用浏览器的 WebCodecs 与 Web Audio 离线编码，通过 mp4-muxer 5.2.2 封装为 MP4。第三方许可证位于 ui/vendor/mp4-muxer-LICENSE.txt。
 https://github.com/Vanilagy/mp4-muxer
 

@@ -1,9 +1,9 @@
 const ClassicTouch = (() => {
   const turn = 2 * Math.PI;
   const clamp = (v) => Math.max(0, Math.min(1, v));
-  const blue = ["#b2d9e1", "#00d5e9", "#0496df", "#195cce", "#5ce5ef"];
-  const gold = ["#e8dfae", "#ede547", "#f3d500", "#da9700", "#eee28b"];
-  const orange = ["#e6d8a3", "#f4c449", "#ed8812", "#db421a", "#eadc7b"];
+  const blue = ["#b9e0e6", "#0cddec", "#109fe5", "#2165d3", "#68e9f1"];
+  const gold = ["#ece4b4", "#f1e950", "#f6da0a", "#e19e08", "#f1e693"];
+  const orange = ["#ebddaa", "#f7c952", "#f28f1b", "#e04921", "#eee183"];
   // Clockwise from the top-right quadrant, as seen from the player.
   const panels = [
     ["#ffba52", "#fa5713", "#c43712"],
@@ -45,10 +45,16 @@ const ClassicTouch = (() => {
     c.stroke();
   }
 
-  function triangle(c, width, base, tip) {
-    c.moveTo(-width, base);
-    c.lineTo(width, base);
-    c.lineTo(0, tip);
+  function petal(c, width, base, tip) {
+    const corner = width * 0.25;
+    const rise = (tip - base) * 0.21;
+    c.moveTo(-width + corner, base);
+    c.lineTo(width - corner, base);
+    c.quadraticCurveTo(width + 0.6, base, width - corner * 0.42, base + rise);
+    c.lineTo(corner * 0.76, tip - rise * 0.65);
+    c.quadraticCurveTo(0, tip + rise * 0.28, -corner * 0.76, tip - rise * 0.65);
+    c.lineTo(-width + corner * 0.42, base + rise);
+    c.quadraticCurveTo(-width - 0.6, base, -width + corner, base);
     c.closePath();
   }
 
@@ -62,18 +68,18 @@ const ClassicTouch = (() => {
     stripe.addColorStop(0.68, colors[3]);
     stripe.addColorStop(1, colors[4]);
     c.beginPath();
-    triangle(c, 20, -20.4, 0);
+    petal(c, 20, -20.4, 0);
     outline(c, "#082436", 4.8);
     outline(c, colors[0], 2.05);
     c.beginPath();
-    triangle(c, 20, -20.4, 0);
-    triangle(c, 10.8, -15.1, -4.6);
+    petal(c, 20, -20.4, 0);
+    petal(c, 10.8, -15.1, -4.6);
     c.fillStyle = stripe;
     c.fill("evenodd");
     c.beginPath();
-    triangle(c, 10.8, -15.1, -4.6);
+    petal(c, 10.8, -15.1, -4.6);
     outline(c, colors[0], 1.05);
-    disk(c, 0, -1.8, 2.8, colors[4]);
+    disk(c, 0, -2.5, 2.1, colors[4]);
     c.restore();
   }
 

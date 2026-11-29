@@ -6,6 +6,16 @@
     job = null,
     downloadUrl = null;
 
+  const quality = $("replayQuality");
+  for (const format of ReplayExport.formats) {
+    quality.add(
+      new Option(
+        format.width + " × " + format.height + " · " + format.fps + " 帧/秒",
+        format.id,
+      ),
+    );
+  }
+
   function filename(title, difficulty) {
     const safeTitle = title
       .replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ")
@@ -22,8 +32,10 @@
 
   function makePainter(s) {
     const board = document.createElement("canvas");
-    const fixed = { width: 680, height: 680 };
+    const scale = s.format.width / 1280;
+    const fixed = { width: 680, height: 680, pixelRatio: scale };
     const sans = '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
+    let titleLines;
     let surface = null,
       g = null,
       background = null;
@@ -45,34 +57,59 @@
       if (surface !== canvas) {
         surface = canvas;
         g = canvas.getContext("2d", { alpha: false });
-        background = g.createRadialGradient(354, 350, 30, 354, 350, 580);
-        background.addColorStop(0, "#272c40");
-        background.addColorStop(0.72, "#1b202e");
-        background.addColorStop(1, "#131722");
+        g.setTransform(scale, 0, 0, scale, 0, 0);
+        background = g.createRadialGradient(640, 360, 30, 640, 360, 670);
+        background.addColorStop(0, "#151e29");
+        background.addColorStop(0.72, "#0e151e");
+        background.addColorStop(1, "#090e15");
       }
       g.fillStyle = background;
-      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.fillRect(0, 0, 1280, 720);
       View.render(board, s.chart, t, s.flow, s.size, s.touchFlow, {
         viewport: fixed,
         sensors: s.sensors,
         labels: s.sensorLabels,
       });
-      g.drawImage(board, 18, 20);
-      g.fillStyle = "#383c4a";
-      g.fillRect(727, 78, 1, 570);
-      const x = 767,
-        width = 470;
-      text(s.title, x, 154, "bold 36px " + sans, "#f3eff9", width);
-      text(s.artist, x, 197, "22px " + sans, "#b9b4c9", width);
-      text(s.difficulty, x, 255, "bold 21px " + sans, "#c8b0fa", width);
-      text("达成率", x, 353, "23px " + sans, "#c7c2d4");
+      // Canvas coordinates are logical 1280 × 720. Both axes stay centered at every preset.
+      g.drawImage(
+        board,
+        (1280 - fixed.width) / 2,
+        (720 - fixed.height) / 2,
+        fixed.width,
+        fixed.height,
+      );
+      View.sideDecor(g, 321, 360, 580, 1);
+      View.sideDecor(g, 959, 360, 580, -1);
+      const left = 36,
+        right = 995,
+        rail = 248;
+      const titleFont = "bold 28px " + sans;
+      if (!titleLines) {
+        g.font = titleFont;
+        titleLines = [""];
+        for (const ch of s.title) {
+          const i = titleLines.length - 1;
+          if (
+            i < 2 &&
+            titleLines[i] &&
+            g.measureText(titleLines[i] + ch).width > rail
+          )
+            titleLines.push(ch);
+          else titleLines[i] += ch;
+        }
+      }
+      titleLines.forEach((value, i) =>
+        text(value.trim(), left, 254 + 36 * i, titleFont, "#ebeaf2", rail),
+      );
+      const extra = 36 * (titleLines.length - 1);
+      text(s.artist, left, 292 + extra, "17px " + sans, "#b5b4c4", rail);
       text(
-        Achievement.at(s.achievement, t).toFixed(4) + "%",
-        x,
-        431,
-        "bold 64px Consolas, monospace",
-        "#f4efff",
-        width,
+        s.difficulty,
+        left,
+        333 + extra,
+        "bold 17px " + sans,
+        "#c6aee8",
+        rail,
       );
       const fraction = Math.max(
         0,
@@ -81,17 +118,45 @@
           (t - s.chart.start) / (s.chart.duration - s.chart.start || 1),
         ),
       );
-      g.fillStyle = "#403e50";
-      g.fillRect(x, 568, width, 3);
-      g.fillStyle = "#b89ce9";
-      g.fillRect(x, 568, width * fraction, 3);
+      g.fillStyle = "#36404a";
+      g.fillRect(left, 477, rail, 2);
+      g.fillStyle = "#ac95d0";
+      g.fillRect(left, 477, rail * fraction, 2);
       text(
         fmt(t) + "  /  " + fmt(s.chart.duration),
-        x,
-        615,
-        "23px Consolas, monospace",
-        "#cdc8d9",
+        left,
+        505,
+        "16px Consolas, monospace",
+        "#b8bfcc",
       );
+
+      const score = s.achievement;
+      const row = Achievement.indexAt(score, t);
+      text("达成率", right, 208, "18px " + sans, "#b5bdca");
+      text(
+        (score.values[row - 1] ?? 0).toFixed(4) + "%",
+        right,
+        257,
+        "bold 45px Consolas, monospace",
+        "#f2edf9",
+        rail,
+      );
+      text("已判定 / 总数", right, 312, "15px " + sans, "#99a5b4");
+      Achievement.types.forEach(([, label], i) => {
+        const y = 346 + i * 36;
+        text(label, right, y, "18px " + sans, "#b1b9c5");
+        g.textAlign = "right";
+        text(
+          score.counts[row * Achievement.types.length + i] +
+            "/" +
+            score.totals[i],
+          right + rail,
+          y,
+          "18px Consolas, monospace",
+          "#d7dce5",
+        );
+        g.textAlign = "left";
+      });
     };
   }
 
@@ -124,11 +189,16 @@
     $("replaySubmit").disabled = !session.ready || !valid;
     if (!session.ready) return;
     $("replayInfo").textContent = valid
-      ? "1280 × 720 · 30 帧/秒 · " +
+      ? session.format.width +
+        " × " +
+        session.format.height +
+        " · " +
+        session.format.fps +
+        " 帧/秒 · " +
         session.rate +
         "× · 成片 " +
         fmt((end - start) / session.rate) +
-        "。录入当前配乐、已开启的音效和达成率。"
+        "。含配乐、已开启的音效、达成率与音符统计。"
       : "起点须早于终点，范围为 " +
         session.chart.start +
         " 至 " +
@@ -137,6 +207,7 @@
   }
 
   function busy(active) {
+    quality.disabled = active;
     $("replayRange").disabled = active;
     $("replayStart").disabled = active;
     $("replayEnd").disabled = active;
@@ -175,7 +246,6 @@
         (doc.get("lv_" + diff) ? "  " + doc.get("lv_" + diff) : ""),
       ready: false,
     };
-    const s = session;
     clearDownload();
     $("replayRange").value = "all";
     $("replayStart").value = chart.start;
@@ -185,13 +255,25 @@
     busy(false);
     describeRange();
     dialog.showModal();
+    await selectFormat();
+  }
+
+  async function selectFormat() {
+    const s = session;
+    if (!s || job) return;
+    const format = ReplayExport.formats.find((f) => f.id === quality.value);
+    s.ready = false;
+    s.format = format;
+    describeRange();
+    $("replayInfo").textContent = "正在检查所选规格的本机编码器…";
     try {
-      await ReplayExport.supported();
-      if (s !== session) return;
+      await ReplayExport.supported(format);
+      if (s !== session || s.format !== format) return;
       s.ready = true;
       describeRange();
     } catch (err) {
-      if (s === session) $("replayInfo").textContent = err.message;
+      if (s === session && s.format === format)
+        $("replayInfo").textContent = err.message;
     }
   }
 
@@ -275,6 +357,7 @@
       id === "replayRange" ? "change" : "input",
       describeRange,
     );
+  quality.addEventListener("change", selectFormat);
   form.addEventListener("submit", start);
   $("replayCancel").addEventListener("click", cancel);
   dialog.addEventListener("cancel", (e) => {

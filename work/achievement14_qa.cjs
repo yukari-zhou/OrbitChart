@@ -48,4 +48,30 @@ for (const [t,w,b] of marks) {
   prior=Number(fixed)/10000;assert.equal(at(score,t),prior);
 }
 assert.equal(prior,101);assert.equal(score.times.length,marks.length);
+// Exact result rows for the independently enumerated Simai fixture above.
+const {types,indexAt}=box.A;
+assert.deepEqual(Array.from(types, type=>type[1]),["TAP","HOLD","TOUCH","SLIDE","BREAK"]);
+const cases=[
+  [-1,[0,0,0,0,0]], [0,[1,0,0,0,0]], [10,[4,0,0,3,0]],
+  [12,[4,0,0,5,1]], [16,[5,0,0,6,3]], [17,[5,0,0,6,4]],
+  [20,[5,2,3,6,4]], [18.5,[5,1,0,6,4]], [0,[1,0,0,0,0]]
+];
+for (const [time, expected] of cases) {
+  const offset=indexAt(score,time)*types.length;
+  assert.deepEqual(Array.from(score.counts.slice(offset,offset+types.length)),expected);
+}
+assert.deepEqual(Array.from(score.totals),[5,2,3,6,4]);
+assert.equal(score.totals.reduce((sum,n)=>sum+n),chart.notes.length);
+// Published chart totals from the LXNS song database, in the HUD's order.
+for (const [file, difficulty, expected] of [
+  ["00008.txt", 5, [263,14,0,19,6]],       // True Love Song, MASTER
+  ["11663.txt", 6, [1100,40,90,70,100]],  // 系ぎて, Re:MASTER
+]) {
+  const parsed = spawnSync(path.join(app,"runtime/python.exe"),["-B","-c",
+    "import json,re,sys;from pathlib import Path;sys.path.insert(0,sys.argv[1]);from chart import build;cells=dict(re.findall(r'(?ms)^&([^=\\r\\n]+)=(.*?)(?=^&|\\Z)',Path(sys.argv[2]).read_text(encoding='utf-8-sig')));notes=build(cells['inote_'+sys.argv[3]])['notes'];print(json.dumps([[n['kind'],n.get('br',False)] for n in notes]))",
+    path.join(app,"app"),path.join(app,"library",file),String(difficulty)],{encoding:"utf8",windowsHide:true});
+  assert.equal(parsed.status,0,parsed.stderr);
+  const notes=JSON.parse(parsed.stdout).map(([kind,br])=>({kind,br,t:0,end:1}));
+  assert.deepEqual(Array.from(prepare({notes}).totals),expected);
+}
 console.log("Checked empty/negative-time/simultaneous/zero-length notes, Hold and TouchHold completion, no-Break cap, clamped precision, rewind, 30,000 exact BigInt references and an imported 11-cell Simai matrix.");
