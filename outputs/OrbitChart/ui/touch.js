@@ -1,7 +1,7 @@
 const ClassicTouch = (() => {
   const turn = 2 * Math.PI;
   const clamp = (v) => Math.max(0, Math.min(1, v));
-  const blue = ["#b9e0e6", "#0cddec", "#109fe5", "#2165d3", "#68e9f1"];
+  const blue = ["#cbf0f8", "#0cdff3", "#119fe9", "#2165d3", "#77eefb"];
   const gold = ["#ece4b4", "#f1e950", "#f6da0a", "#e19e08", "#f1e693"];
   const orange = ["#ebddaa", "#f7c952", "#f28f1b", "#e04921", "#eee183"];
   // Clockwise from the top-right quadrant, as seen from the player.

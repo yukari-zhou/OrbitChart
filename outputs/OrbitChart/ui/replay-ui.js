@@ -88,6 +88,7 @@
         jacket: s.jacket,
         brightness: s.jacketBrightness,
         sensors: s.sensors,
+        rotateStars: s.rotateStars,
         labels: s.sensorLabels,
         hands: s.handsPlan,
       });
@@ -266,6 +267,7 @@
       jacket: jacketImage,
       jacketBrightness,
       sensors: showSensors,
+      rotateStars,
       sensorLabels: showSensorLabels,
       handsPlan: handPlan,
       hits: { ...hitPrefs },

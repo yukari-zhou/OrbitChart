@@ -16,6 +16,7 @@
     <script defer src="/ui/hitsounds.js"></script>
     <script defer src="/ui/vendor/mp4-muxer.js"></script>
     <script defer src="/ui/replay-export.js"></script>
+    <script defer src="/ui/score-timeline.js"></script>
     <script defer src="/ui/studio.js"></script>
     <script defer src="/ui/grid-edit.js"></script>
     <script defer src="/ui/replay-ui.js"></script>
@@ -47,6 +48,7 @@
             <h1>谱面工作台</h1>
           </div>
           <div class="actions">
+            <button id="inspectToggle" aria-controls="scoreInspector" aria-expanded="false">波形与排键</button>
             <button id="newChart" data-i="plus">新建</button
             ><button id="importChart" data-i="import">导入谱面</button
             ><button class="primary" id="exportChart" data-i="export">
@@ -55,6 +57,26 @@
           </div>
         </div>
         <div class="workspace">
+          <aside id="scoreInspector" class="card" aria-label="波形与排键">
+            <div class="inspectHead">
+              <h2>波形与排键</h2>
+              <label><input id="metro" type="checkbox" /> 节拍器</label>
+              <button id="inspectClose" aria-label="关闭波形侧栏">关闭</button>
+            </div>
+            <div class="inspectPlot">
+              <canvas id="scorePlot" tabindex="0" aria-label="纵向波形与排键。点击跳转，上下方向键逐拍移动。"></canvas>
+              <i id="inspectCursor" aria-hidden="true"></i>
+            </div>
+            <div class="inspectTools">
+              <label>视窗 <select id="inspectSpan">
+                <option value="2">2 秒</option><option value="4" selected>4 秒</option>
+                <option value="8">8 秒</option><option value="16">16 秒</option>
+              </select></label>
+              <button id="inspectPrev" aria-label="上一段">上一段</button>
+              <button id="inspectNext" aria-label="下一段">下一段</button>
+            </div>
+            <div id="inspectHint">点击波形对音，点击音符定位谱码。</div>
+          </aside>
           <article class="preview card">
             <div class="cardhead">
               <h2><i data-i="disc"></i>圆盘预览</h2>
@@ -91,10 +113,12 @@
                     id="sfxVolume"
                     type="range"
                     min="0"
-                    max="100"
+                    max="400"
+                    list="sfxVolumeMarks"
                     step="1"
                     value="85"
                   />
+                  <datalist id="sfxVolumeMarks"><option value="100" label="原始音量"></option></datalist>
                   <div class="sfxTypes">
                     <label
                       ><input id="sfxTap" type="checkbox" checked />Tap /
@@ -158,6 +182,9 @@
                 <div class="stageBottom">
                   <div class="stageStatus">
                     <span id="stageState">已暂停</span>
+                    <label class="sensorSwitch" title="slide head 按轨道起始划速旋转">
+                      <input type="checkbox" id="rotateStars" role="switch" checked />星头旋转
+                    </label>
                     <label class="sensorSwitch" title="蓝点为左手，橙点为右手，接触时亮起。按当前播放速度规划。">
                       <input type="checkbox" id="handOverlay" role="switch" />模拟双手
                     </label>
@@ -361,6 +388,7 @@
               ></label>
             </div>
           </div>
+
         </article>
         <div class="below">
           <span id="counts"></span><span><kbd>Space</kbd> 播放 / 暂停</span>

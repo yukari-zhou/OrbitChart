@@ -36,18 +36,19 @@ const View = (() => {
   const palettes = {
     tap: ["#ed3888", "#b42167", "#e98db5"],
     each: ["#ecae09", "#c37a0d", "#e9cf77"],
-    slide: ["#08f7f5", "#128799", "#a1efef"],
+    slide: ["#08edf9", "#12869e", "#acf3fc"],
     br: ["#f47718", "#c43c14", "#eeca56"],
   };
   const slideRails = {
     each: ["#ffdd22", "#ad6c0c", "#f5e099"],
-    br: ["#ec9c46", "#af581f", "#ddaa6d", "#cc651e"],
+    br: ["#ffa745", "#c56623", "#f4bd78", "#e47a25"],
   };
-  const slideRiders = {
-    each: ["#a87c06", "#885509", "#bda861", "#d9c16f"],
-    br: ["#bd5b17", "#983819", "#b98d4c", "#c69d52"],
+  const faceColors = {
+    tap: ["#ff3798", "#df207b", "#ffb9e0"],
+    each: ["#ffcf12", "#ee920a", "#fff29c"],
+    br: ["#ff9417", "#ed4812", "#ffe47a"],
   };
-  const fanColors = { normal: "#00ebed80", each: "#f2e30880", br: "#d5742388" };
+  const fanColors = { normal: "#00e6f580", each: "#f7da0880", br: "#ed892b88" };
   const fanBars = [0.10, 0.17, 0.24, 0.31, 0.39, 0.48, 0.57, 0.66, 0.75, 0.85, 0.95];
   const ink = "#231d32";
   function palette(n) {
@@ -95,8 +96,10 @@ const View = (() => {
       [1.048, 0.995, colors[2]],
     ]) band(c, contour, radius * outer, radius * inner, tint);
   }
-  function gloss(c, r, colors) {
-    const g = c.createLinearGradient(-r, -r, r * 0.65, r);
+  function gloss(c, r, colors, alongHold = false) {
+    // Across the short axis, a long Hold keeps both rails lit at any length.
+    const g = alongHold ? c.createLinearGradient(0, -r, 0, r)
+                        : c.createLinearGradient(-r, -r, r * 0.65, r);
     for (const [p, v] of [
       [0, colors[2]],
       [0.19, colors[0]],
@@ -120,15 +123,13 @@ const View = (() => {
     g.addColorStop(1, "#fff5ef12");
     return g;
   }
-  function star(c, x, y, r, colors, rotation) {
+  function star(c, x, y, r, colors, rotation, isBreak) {
     c.save();
     c.translate(x, y);
     c.rotate(rotation);
-    band(c, starContour, r * 1.14, r * 0.4, "#21142b");
-    c.shadowBlur = 0;
-    band(c, starContour, r * 1.085, r * 0.45, colors === slideRiders.br ? "#c3a99d" : "#dfcdd9");
-    band(c, starContour, r, r * 0.55, gloss(c, r, colors));
-    band(c, starContour, r * 0.58, r * 0.5, colors[3] || "#7fcfd4");
+    const scale = r * 1.14 / 26.25;
+    c.scale(scale, scale);
+    starFace(c, colors, isBreak, 26.25 * 0.4 / 1.14, 26.25 / 1.14, 26.25 * 0.55 / 1.14, colors[2]);
     c.restore();
   }
 
@@ -198,7 +199,7 @@ const View = (() => {
     });
     const grade = n.br ? "br" : n.each ? "each" : null;
     const colors = grade ? slideRails[grade] : palettes.slide;
-    const starColors = grade ? slideRiders[grade] : palettes.tap;
+    const starColors = faceColors[grade || "tap"];
     c.save();
     c.globalAlpha = clamp((t - n.t + lead * 0.7) / (0.32 * lead));
     let start = n.shoot;
@@ -265,6 +266,7 @@ const View = (() => {
               (24 + 10 * armed) * size,
               starColors,
               angle + Math.PI / 2,
+              n.br,
             );
           }
         }
@@ -297,7 +299,7 @@ const View = (() => {
   function headFace(c, contour, colors, innerScale = 1) {
     band(c, contour, 26.25, 14.8 * innerScale, "#352537");
     c.shadowBlur = 0;
-    band(c, contour, 25.8, 15.3 * innerScale, "#dfcad9");
+    band(c, contour, 25.8, 15.3 * innerScale, "#fff2fc");
     band(c, contour, 24.1, 16.8 * innerScale, gloss(c, 24, colors));
     band(c, contour, 24.1, 16.8 * innerScale, "#fff3f20d");
   }
@@ -312,8 +314,8 @@ const View = (() => {
     starFacets.lineTo(19 * tx, 19 * ty);
     starFacets.closePath();
   }
-  function starHead(c, n, colors, t) {
-    c.rotate((t - n.t) * (n.spin || 4));
+  function starHead(c, n, colors, t, rotateStars) {
+    if (rotateStars) c.rotate((t - n.t) * (n.spin ?? 4));
     const scale = 29 / 26.25;
     c.scale(scale, scale);
     if (n.ex) {
@@ -324,8 +326,8 @@ const View = (() => {
         c.beginPath();
         starContour(c, 27.75);
         stroke(c, colors[0] + "77", 6);
-        stroke(c, colors[2], 3.1);
-        stroke(c, "#fff5e9", 1.35);
+        stroke(c, colors === faceColors.each ? colors[1] : colors[0], 3.1);
+        stroke(c, colors[2], 1.35);
         c.rotate(Math.PI / 5);
       }
       c.restore();
@@ -333,32 +335,34 @@ const View = (() => {
     for (let i = n.doubleStar ? 1 : 0; i >= 0; i--) {
       c.save();
       c.rotate(i * Math.PI / 5);
-      // Give the colored face room at the narrow valleys.
-      headFace(c, starContour, colors, 0.78);
-      if (n.br) {
-        c.save();
-        c.beginPath();
-        c.rect(0, -26.25, 26.25, 52.5);
-        c.clip();
-        band(c, starContour, 24.1, 15.1, "#f34810");
-        c.restore();
-      }
-      band(c, starContour, 24, 22.6, "#fff6ec78");
-      c.fillStyle = "#fff5ec61";
-      c.fill(starFacets);
-      band(c, starContour, 15.2, 13.4, colors[1] + "50");
-      if (n.each && !n.br)
-        band(c, starContour, 24.1, 16.8 * 0.78, colors[1] + "26");
+      starFace(c, colors, n.br, 14.8 * 0.78, 24.1, 16.8 * 0.78);
       c.restore();
     }
   }
-  function head(c, n, x, y, s, colors, t) {
+  function starFace(c, colors, isBreak, hole, faceOuter, faceInner, rim = "#fff2fc") {
+    c.shadowBlur = 0;
+    band(c, starContour, 26.25, hole, rim);
+    band(c, starContour, faceOuter, faceInner, gloss(c, 24, colors));
+    if (isBreak) {
+      c.save();
+      c.beginPath();
+      c.rect(0, -26.25, 26.25, 52.5);
+      c.clip();
+      band(c, starContour, faceOuter, faceInner, "#ff7929");
+      c.restore();
+    }
+    if (colors === faceColors.tap) band(c, starContour, faceOuter, faceInner, "#fff0f212");
+    band(c, starContour, faceOuter, faceOuter - 1.4, "#fff6ec78");
+    c.fillStyle = "#fff5ec61";
+    c.fill(starFacets);
+  }
+  function head(c, n, x, y, s, colors, t, rotateStars = true) {
     if (s < 0.015) return;
     c.save();
     c.translate(x, y);
     c.scale(s, s);
     if (n.kind === "star") {
-      starHead(c, n, colors, t);
+      starHead(c, n, colors, t, rotateStars);
     } else {
       const contour = (g, r) => {
         g.moveTo(r, 0);
@@ -377,7 +381,7 @@ const View = (() => {
       if (n.br) {
         c.beginPath();
         c.arc(0, 0, 21.2, -Math.PI * 0.5, Math.PI * 0.5);
-        stroke(c, "#f34810", 5.8);
+        stroke(c, "#ff5e21", 5.8);
       }
       band(c, contour, 23.4, 19.4, reflection(c, 15, 16));
       c.rotate(((n.key * 45 - 112.5) * Math.PI) / 180);
@@ -422,8 +426,8 @@ const View = (() => {
     }
     band(c, contour, radius, radius * 0.58, "#241624");
     c.shadowBlur = 0;
-    band(c, contour, radius * 0.988, radius * 0.62, "#ddcbd9");
-    band(c, contour, radius * 0.88, radius * 0.685, gloss(c, radius, colors));
+    band(c, contour, radius * 0.988, radius * 0.62, "#fff2fc");
+    band(c, contour, radius * 0.88, radius * 0.685, gloss(c, radius, colors, true));
     band(c, contour, radius * 0.88, radius * 0.685, "#fff3f20d");
     // Map the screen light across the whole Hold, including both moving caps.
     const half = length / 2;
@@ -772,14 +776,14 @@ const View = (() => {
         guide(c, n.key, r, scale, palette(n)[0]);
       }
     for (const [n, lead] of visible.reverse()) {
-      const colors = palette(n);
+      const colors = faceColors[n.br ? "br" : n.each ? "each" : "tap"];
       if (n.kind === "hold") hold(c, n, t, flow, size, colors);
       else if (n.kind.startsWith("touch"))
         ClassicTouch.draw(c, n, t, lead, size);
       else {
         const { r, scale } = approach(n, t, flow);
         const [x, y] = point(n.key, r);
-        head(c, n, x, y, scale * size, colors, t);
+        head(c, n, x, y, scale * size, colors, t, options.rotateStars);
       }
     }
     if (hands) HandPlay.draw(c,hands,t);
@@ -810,6 +814,12 @@ const View = (() => {
     c.lineTo(w * p, 5);
     c.fill();
   }
+  function pathDistance(points) {
+    let distance = 0;
+    for (let i = 1; i < points.length; i++)
+      distance += Math.hypot(points[i][0] - points[i-1][0], points[i][1] - points[i-1][1]);
+    return distance;
+  }
   function prepare(chart) {
     let maxEnd = -Infinity;
     chart.endPrefix = Float64Array.from(
@@ -818,15 +828,14 @@ const View = (() => {
     );
     chart.minHs = chart.notes.reduce((min, n) => Math.min(min, n.hs), 1);
     chart.arrowCounts = {};
+    const pathDistances = new Map();
     for (const [key, branches] of Object.entries(chart.paths || {})) {
       const pts = branches[0] || [];
-      let distance = 0;
-      for (let i = 1; i < pts.length; i++)
-        distance += Math.hypot(
-          pts[i][0] - pts[i - 1][0],
-          pts[i][1] - pts[i - 1][1],
-        );
+      const distance = pathDistance(pts);
       chart.arrowCounts[key] = Math.max(3, Math.round(distance / 24));
+      // The center star of a Wi-Fi is the reference for its launch speed.
+      const center = branches[Math.floor(branches.length / 2)];
+      pathDistances.set(key, center && center !== pts ? pathDistance(center) : distance);
     }
     const groups = new Map(),
       launches = new Map();
@@ -861,12 +870,15 @@ const View = (() => {
       if (n.kind === "star") {
         const slides = launches.get(n.t + "|" + n.key) || [];
         n.doubleStar = slides.length > 1;
-        if (slides.length)
-          n.spin = clamp(
-            4 / Math.max(0.1, slides[0].end - slides[0].shoot),
-            1.8,
-            12,
-          );
+        // Cue the fastest opening segment at this key. One playfield diameter
+        // of travel corresponds to one turn, independent of the launch wait.
+        let fastest = 0;
+        for (const slide of slides) {
+          const distance = pathDistances.get(slide.shapes[0]);
+          if (distance && slide.lengths[0] > 0)
+            fastest = Math.max(fastest, distance / slide.lengths[0]);
+        }
+        n.spin = fastest ? Math.min(8 * Math.PI, fastest * 2 * Math.PI / 480) : 4;
       }
     chart.combos = chart.notes.map((n) => n.end).sort((a, b) => a - b);
     chart.bins = Array(160).fill(0);

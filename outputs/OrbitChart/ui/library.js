@@ -692,6 +692,8 @@ async function start() {
   showFlow();
   $("touchFlow").value = touchFlow;
   showSensors = prefs.sensors === true;
+  rotateStars = prefs.rotateStars !== false;
+  $("metro").checked = prefs.metronome === true;
   showSensorLabels = prefs.sensorLabels === true;
   showHands = prefs.hands === true;
   syncSensorSwitches();

@@ -186,6 +186,7 @@ let chart = View.prepare({
   flow = 6,
   touchFlow = 0,
   showSensors = false,
+  rotateStars = true,
   showSensorLabels = false,
   showHands = false,
   handPlan = null,
@@ -356,6 +357,7 @@ function currentTime() {
   return playing ? baseTime + (ctx.currentTime - clockStart) * rate : time;
 }
 function clearVoice() {
+  ScoreTimeline.silence();
   if (trackNode) {
     try {
       trackNode.stop();
@@ -425,7 +427,7 @@ async function toggle() {
   if (handPending) await handPending;
   if (showHands && chart.notes.length && !handPlan) return;
   if (version !== openSeq) return;
-  if (!chart.notes.length) {
+  if (!chart.notes.length && !track && !audioPending && !($("metro").checked && chart.bpm.length)) {
     toast("当前难度没有可播放的音符");
     return;
   }
@@ -450,6 +452,7 @@ function seek(t, reveal = true) {
 }
 function sfxTick(t) {
   if (!ctx) return;
+  ScoreTimeline.tick(t);
   while (sfxCursor < cues.length && cues[sfxCursor].t <= t + 0.12 * rate) {
     const ev = cues[sfxCursor++];
     if (ev.t < t - 0.035 * rate) continue;
@@ -489,12 +492,14 @@ function frame() {
       jacket: jacketImage,
       brightness: jacketBrightness,
       sensors: showSensors,
+      rotateStars,
       labels: showSensorLabels,
       hands: handPlan,
     });
     updateScore(audible);
     followPosition(audible, playing);
     View.timeline($("density"), chart, time);
+    ScoreTimeline.render(chart, audible);
     $("seek").value = time;
     $("clock").textContent = $("stageTime").textContent = fmt(time);
     $("currentBpm").textContent = bpmAt(chart, audible);
@@ -535,6 +540,7 @@ function queueAudio(loader) {
 }
 function applyTrack(decoded, ref, name) {
   track = decoded;
+  ScoreTimeline.setTrack(decoded);
   trackLabel = name;
   audioRef = ref;
   audioStatus("已绑定 · " + fmt(decoded.duration, false), name + " · 点击更换");
@@ -572,6 +578,7 @@ function noAudio() {
   audioPending = null;
   audioRef = null;
   track = null;
+  ScoreTimeline.setTrack(null);
   trackLabel = "";
   audioStatus("未绑定配乐");
 }
@@ -649,7 +656,7 @@ function markSourceCue(index) {
   markedCell?.classList.add("current-cell");
 }
 
-function followPosition(seconds, reveal, force = false) {
+function followPosition(seconds, reveal, force = false, explicit = false) {
   if ($("codePane").hidden || $("studio").hidden) return;
   // No DOM work between successive score positions, at any refresh rate.
   if (!force && sourceCueIndex >= 0 && seconds >= sourceCues[sourceCueIndex][0]
@@ -665,7 +672,7 @@ function followPosition(seconds, reveal, force = false) {
     sourceCueIndex = index;
     markSourceCue(index);
   }
-  if (!reveal || !$("followSource").checked || !markedCell) return;
+  if (!reveal || (!explicit && !$("followSource").checked) || !markedCell) return;
   const box = $("source");
   const viewport = box.getBoundingClientRect(), rect = markedCell.getBoundingClientRect();
   const top = rect.top - viewport.top, left = rect.left - viewport.left;
@@ -863,6 +870,24 @@ on("gutter", "click", async (ev) => {
   if (!playing) await toggle();
 });
 on("followSource", "change", () => followPosition(time, true, true));
+async function inspectSeek(seconds, note) {
+  const ticket = openSeq, edit = revision, previous = chart;
+  if (scorePending) await scorePending;
+  if (parseTimer != null) await parse();
+  if (ticket !== openSeq || edit !== revision) return;
+  showTab(false);
+  seek(seconds);
+  followPosition(time,true,true,true);
+  const cue = sourceCues[sourceCueIndex];
+  if (!cue) return;
+  const hit = previous === chart && note;
+  const line = hit ? hit.line : cue[1];
+  const column = hit ? hit.col-1 : markedCell
+    ? Array.from(markedLine.children).slice(0,cue[2]).reduce((n,el)=>n+el.textContent.length,0) : 0;
+  const index = sourceLines.slice(0,line-1).reduce((n,text)=>n+text.length+1,0)+column;
+  $("source").setSelectionRange(index,index);
+}
+ScoreTimeline.attach();
 on("source", "input", () => {
   pause();
   doc.set("inote_" + diff, $("source").value);
@@ -934,6 +959,7 @@ on("jacketBrightness", "input", () => {
 on("jacketBrightness", "change", saveSettings);
 on("chooseJacket", "click", () => $("jacketFile").click());
 function syncSensorSwitches() {
+  $("rotateStars").checked = rotateStars;
   $("handOverlay").checked = showHands;
   $("sensorOverlay").checked = showSensors;
   $("sensorLabels").checked = showSensorLabels;
@@ -945,12 +971,13 @@ on("handOverlay", "change", () => {
   loadHandPlan();
   saveSettings();
 });
-for (const id of ["sensorOverlay", "sensorLabels"]) {
+for (const id of ["sensorOverlay", "sensorLabels", "rotateStars"]) {
   $(id)
     .closest("label")
     .addEventListener("click", (event) => event.stopPropagation());
   on(id, "change", () => {
     showSensors = $("sensorOverlay").checked;
+    rotateStars = $("rotateStars").checked;
     showSensorLabels = $("sensorLabels").checked;
     syncSensorSwitches();
     refresh = true;
@@ -973,7 +1000,9 @@ function saveSettings() {
     flow,
     touchFlow,
     sensors: showSensors,
+    rotateStars,
     sensorLabels: showSensorLabels,
+    metronome: $("metro").checked,
     hands: showHands,
     jacketBrightness,
     scale: noteScale,

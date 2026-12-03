@@ -345,7 +345,7 @@ class Handler(BaseHTTPRequestHandler):
                         if type(brightness) is not int or not 0 <= brightness <= 100:
                             raise ValueError("曲绘亮度须在 0 到 100 之间")
                         saved["jacketBrightness"] = brightness
-                    for field in ("sensors", "sensorLabels", "hands"):
+                    for field in ("sensors", "sensorLabels", "hands", "rotateStars", "metronome"):
                         if field in data:
                             if type(data[field]) is not bool:
                                 raise ValueError("播放显示设置无效")
@@ -358,7 +358,7 @@ class Handler(BaseHTTPRequestHandler):
                         ):
                             raise ValueError("音符音效设置无效")
                         volume = hits.get("volume")
-                        if type(volume) is not int or not 0 <= volume <= 100:
+                        if type(volume) is not int or not 0 <= volume <= 400:
                             raise ValueError("音量超出范围")
                         data["hits"] = {
                             k: hits[k]
@@ -386,6 +386,8 @@ class Handler(BaseHTTPRequestHandler):
                             "sensors",
                             "sensorLabels",
                             "hands",
+                            "rotateStars",
+                            "metronome",
                             "jacketBrightness",
                         ):
                             if field not in data and field in previous:

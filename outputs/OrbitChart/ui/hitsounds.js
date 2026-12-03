@@ -56,6 +56,20 @@ function createHitAudio() {
     }
     return groups[key];
   }
+  // Levels above unity drive the existing peak shaper; the original range
+  // retains its post-shaper taper, including the 100% reference level.
+  function setVolume(immediate) {
+    const ratio = prefs.volume / 100;
+    const levels = [[mix, 0.25 * Math.max(1, ratio)],
+      [master, prefs.enabled ? Math.min(1, ratio) ** 1.3 : 0]];
+    for (const [node, value] of levels) {
+      if (immediate) node.gain.value = value;
+      else {
+        node.gain.cancelScheduledValues(ctx.currentTime);
+        node.gain.setTargetAtTime(value, ctx.currentTime, 0.002);
+      }
+    }
+  }
   function configure(next) {
     const old = prefs;
     prefs = { ...defaults, ...next };
@@ -65,7 +79,7 @@ function createHitAudio() {
       node.gain.cancelScheduledValues(now);
       node.gain.setTargetAtTime(value, now, 0.002);
     }
-    gain(master, prefs.enabled ? (prefs.volume / 100) ** 1.3 : 0);
+    setVolume(false);
     for (const bus of Object.values(groups))
       gain(bus.node, busGain(bus.routes, prefs));
     for (const v of voices) {
@@ -90,7 +104,6 @@ function createHitAudio() {
       // Pass single-note attacks directly. Round only overlapping peaks, without
       // a compressor's lookahead or a release tail that ducks the following hit.
       mix = ctx.createGain();
-      mix.gain.value = 0.25;
       const limit = ctx.createWaveShaper();
       const curve = new Float32Array(4097);
       for (let i = 0; i < curve.length; i++) {
@@ -105,7 +118,7 @@ function createHitAudio() {
       mix.connect(limit);
       limit.connect(master);
       master.connect(ctx.destination);
-      master.gain.value = prefs.enabled ? (prefs.volume / 100) ** 1.3 : 0;
+      setVolume(true);
     }
     const rate = ctx.sampleRate;
     let bank = hitSampleBanks.get(rate);
