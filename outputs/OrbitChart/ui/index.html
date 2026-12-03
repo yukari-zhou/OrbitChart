@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>轨谱 Orbit · 舞萌谱面工坊</title>
+    <title>轨谱 Orbit · 舞萌谱面工坊 1.7.0</title>
     <link rel="icon" href="/ui/icon.ico" />
     <link rel="stylesheet" href="/ui/style.css" />
     <script defer src="/ui/fflate.js"></script>
@@ -11,11 +11,13 @@
     <script defer src="/ui/touch.js"></script>
     <script defer src="/ui/sensors.js"></script>
     <script defer src="/ui/achievement.js"></script>
+    <script defer src="/ui/hands.js"></script>
     <script defer src="/ui/render.js"></script>
     <script defer src="/ui/hitsounds.js"></script>
     <script defer src="/ui/vendor/mp4-muxer.js"></script>
     <script defer src="/ui/replay-export.js"></script>
     <script defer src="/ui/studio.js"></script>
+    <script defer src="/ui/grid-edit.js"></script>
     <script defer src="/ui/replay-ui.js"></script>
   </head>
   <body>
@@ -48,7 +50,7 @@
             <button id="newChart" data-i="plus">新建</button
             ><button id="importChart" data-i="import">导入谱面</button
             ><button class="primary" id="exportChart" data-i="export">
-              导出谱面
+              导出谱包
             </button>
           </div>
         </div>
@@ -150,12 +152,15 @@
               <div id="stage" tabindex="-1" title="全屏时点击圆盘播放或暂停">
                 <canvas id="ring" aria-label="八键圆盘谱面预览"></canvas>
                 <div class="stageTop">
-                  <span class="auto"><i></i>AUTO PLAY</span
+                  <span class="auto"><i></i><span id="autoMode">AUTO PLAY</span></span
                   ><span class="stageBpm"><b id="currentBpm">—</b> BPM</span>
                 </div>
                 <div class="stageBottom">
                   <div class="stageStatus">
                     <span id="stageState">已暂停</span>
+                    <label class="sensorSwitch" title="蓝点为左手，橙点为右手，接触时亮起。按当前播放速度规划。">
+                      <input type="checkbox" id="handOverlay" role="switch" />模拟双手
+                    </label>
                     <label class="sensorSwitch" title="显示触区边界">
                       <input
                         type="checkbox"
@@ -194,6 +199,7 @@
                   aria-label="各类音符已判定数与总数"
                   title="已判定数 / 全谱总数。Slide Head 归入 TAP，Touch Hold 归入 HOLD，绝赞统一计入 BREAK。"
                 ></dl>
+                <dl id="handGrades" aria-label="双手实时判定" hidden></dl>
               </div>
             </div>
             <div class="visualControls">
@@ -218,12 +224,20 @@
                 <label for="noteSize">音符大小</label>
                 <select id="noteSize"></select>
               </div>
+              <div class="jacketControl">
+                <label for="jacketBrightness">曲绘亮度</label>
+                <input id="jacketBrightness" type="range" min="0" max="100" value="30" step="1" />
+                <output id="jacketValue" for="jacketBrightness">30%</output>
+              </div>
             </div>
             <div class="song">
-              <div class="art" aria-hidden="true"><i></i><i></i><i></i></div>
+              <button class="art" id="chooseJacket" title="选择曲绘" aria-label="选择曲绘">
+                <i></i><i></i><i></i><img id="jacketThumb" alt="" hidden />
+              </button>
               <div class="songtext">
                 <h3 id="songTitle">折光回路</h3>
                 <span id="songArtist">Orbit Studio</span>
+                <span id="songDesigner">谱师　未署名</span>
               </div>
               <select id="difficulty" aria-label="当前难度"></select
               ><button
@@ -244,11 +258,19 @@
             </div>
             <div id="codePane">
               <div class="sourcebar">
-                <span><i class="fileDot"></i> maidata.txt</span
-                ><span id="diffTag">MASTER</span>
+                <span><i class="fileDot"></i> maidata.txt</span>
+                <label class="follow-source" title="自动滚动到播放位置，点击源码可暂停编辑">
+                  <input id="followSource" type="checkbox" checked />跟随播放
+                </label>
+                <span id="diffTag">MASTER</span>
               </div>
+              <form id="gridEdit" hidden>
+                <label>等时换分拍 <input id="gridValue" type="text" inputmode="decimal" autocomplete="off" aria-describedby="gridHint" /></label>
+                <button type="submit">应用</button>
+                <span id="gridHint" role="status"></span>
+              </form>
               <div class="codebox">
-                <div id="gutter" aria-hidden="true"></div>
+                <div id="gutter" role="group" aria-label="点击行号从该行播放"></div>
                 <div class="codearea">
                   <pre id="highlight" aria-hidden="true"></pre>
                   <textarea
@@ -440,10 +462,11 @@
     <input
       type="file"
       id="chartFile"
-      accept=".txt,.simai,.zip,.adx,.ogg,.mp3,.wav,.m4a,.flac"
+      accept=".txt,.simai,.zip,.adx,.ogg,.opus,.mp3,.wav,.m4a,.mp4,.aac,.flac,.webm,.aif,.aiff,.jpg,.jpeg,.png,.webp"
       multiple
       hidden
     /><input type="file" id="audioFile" accept="audio/*,.ogg,.flac" hidden />
+    <input type="file" id="jacketFile" accept="image/jpeg,image/png,image/webp" hidden />
     <script defer src="/ui/library.js"></script>
   </body>
 </html>

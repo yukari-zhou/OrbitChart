@@ -60,13 +60,31 @@ def sampled(shape):
     return result
 
 
-def build(body, first=0, base=0, analyze=False):
+@lru_cache(maxsize=2)
+def hand_preview(body, first, base, rate):
+    if not 0.25 <= rate <= 2:
+        raise ValueError("双手模拟播放速度超出范围")
+    return build(body, first, base, hand_rate=rate)
+
+
+def build(body, first=0, base=0, analyze=False, hand_rate=None):
     if len(body) > 1200000 or not math.isfinite(first) or abs(first) > 3600:
         raise ValueError("谱面过大或首音偏移超出范围")
     bpm, div, seconds, hs = base, 4.0, None, 1.0
     now, stagger = first, 0.0
     objects, rows, tempo, errors, paths, loc = [], [], [], [], {}, {}
     each, origins = [], {}
+    hand_notes = []
+    source_positions = {}
+    line_times = []
+
+    def mark_source(moment, line, cell, priority):
+        # One musical instant can span lines, such as a note followed by a
+        # comma on its own line. Prefer the note to its controls or separator.
+        time = round(moment, 6)
+        existing = source_positions.get(time)
+        if existing is None or priority > existing[0]:
+            source_positions[time] = (priority, line, cell)
 
     def error(msg, line, col, word):
         if len(errors) < 100:
@@ -92,14 +110,21 @@ def build(body, first=0, base=0, analyze=False):
 
     ended = False
     for line, s in enumerate(body.splitlines(), 1):
+        if not analyze:
+            line_times.append(round(now + stagger, 6))
+        cell = 0
         for match in TOKEN.finditer(s):
             word, col = match[0], match.start() + 1
             if word.isspace() or word.startswith("||"):
                 continue
+            moment = now + stagger
             if word == "E":
+                if not analyze:
+                    mark_source(moment, line, cell, 1)
                 ended = True
                 break
             try:
+                priority = 0
                 if word.startswith("("):
                     value = float(word[1:-1])
                     if not 0 < value <= 10000:
@@ -123,6 +148,7 @@ def build(body, first=0, base=0, analyze=False):
                         raise ValueError("HS 流速倍率须为正数")
                     hs = next_hs
                 elif word in (",", "/", "\x60"):
+                    priority = 1
                     if word != "/":
                         flush()
                         if bpm <= 0:
@@ -133,6 +159,7 @@ def build(body, first=0, base=0, analyze=False):
                         else:
                             stagger += 1.875 / bpm
                 else:
+                    priority = 2
                     if bpm <= 0:
                         raise ValueError("缺少起始 BPM")
                     if not (SIMPLE.fullmatch(word) or SLIDE.fullmatch(word)):
@@ -236,7 +263,11 @@ def build(body, first=0, base=0, analyze=False):
                                 firework="f" in char,
                             )
                         rows.append(row)
+                        if hand_rate is not None:
+                            hand_notes.append((row,n))
                     each.extend(notes)
+                if not analyze and word != "/":
+                    mark_source(moment, line, cell, priority)
             except (
                 ValueError,
                 KeyError,
@@ -247,13 +278,18 @@ def build(body, first=0, base=0, analyze=False):
                 OverflowError,
             ) as exc:
                 error(str(exc) or "无效的音符形状或时值", line, col, word)
+            if word in (",", "\x60"):
+                cell += 1
             if len(rows) > 30000 or now > 3600:
                 raise ValueError("单张谱面上限为一小时、三万个音符")
         if ended:
             break
     flush()
-    if not tempo and base > 0:
-        tempo.append([first, base])
+    if hand_rate is not None:
+        from hands import make_plan
+        return make_plan(objects, sorted(hand_notes, key=lambda item:item[0]["t"]), hand_rate)
+    if base > 0 and (not tempo or tempo[0][0] > round(first, 6)):
+        tempo.insert(0, [first, base])
     if not rows and not errors:
         error("谱面中尚无音符", 1, 1, "")
     counts = defaultdict(int)
@@ -326,6 +362,11 @@ def build(body, first=0, base=0, analyze=False):
         return {"syntax": [], "records": reports}
     return dict(
         notes=sorted(rows, key=lambda n: n["t"]),
+        lineTimes=line_times,
+        sourceCues=[
+            [time, line, cell]
+            for time, (_, line, cell) in sorted(source_positions.items())
+        ],
         paths=paths,
         bpm=tempo,
         duration=round(max(now, max((n["end"] for n in rows), default=0)) + 0.65, 5),

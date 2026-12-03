@@ -277,7 +277,7 @@ const ReplayExport = (() => {
     if (!Number.isSafeInteger(samples) || !Number.isSafeInteger(frames))
       throw Error("导出时间过长。");
     const hits = { ...HitAudio.defaults, ...options.hits };
-    const cues = HitAudio.events(chart.notes);
+    const cues = HitAudio.events(options.handsPlan?.sounding ?? chart.notes);
     const surface = canvas(format);
     let writer,
       videoEncoder,

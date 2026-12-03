@@ -39,6 +39,16 @@ const View = (() => {
     slide: ["#08f7f5", "#128799", "#a1efef"],
     br: ["#f47718", "#c43c14", "#eeca56"],
   };
+  const slideRails = {
+    each: ["#ffdd22", "#ad6c0c", "#f5e099"],
+    br: ["#ec9c46", "#af581f", "#ddaa6d", "#cc651e"],
+  };
+  const slideRiders = {
+    each: ["#a87c06", "#885509", "#bda861", "#d9c16f"],
+    br: ["#bd5b17", "#983819", "#b98d4c", "#c69d52"],
+  };
+  const fanColors = { normal: "#00ebed80", each: "#f2e30880", br: "#d5742388" };
+  const fanBars = [0.10, 0.17, 0.24, 0.31, 0.39, 0.48, 0.57, 0.66, 0.75, 0.85, 0.95];
   const ink = "#231d32";
   function palette(n) {
     return palettes[
@@ -56,14 +66,15 @@ const View = (() => {
     c.lineWidth = width;
     c.stroke();
   }
+  const starVertices = Array.from({length: 10}, (_, k) => {
+    const angle = (k / 5 - 0.5) * Math.PI, radius = k % 2 ? 0.455 : 1;
+    return [radius * Math.cos(angle), radius * Math.sin(angle)];
+  });
   function starContour(c, r) {
-    for (let k = 0; k < 10; k++) {
-      const angle = (k / 5 - 0.5) * Math.PI,
-        rr = k % 2 ? r * 0.455 : r;
-      const x = rr * Math.cos(angle),
-        y = rr * Math.sin(angle);
-      if (k === 0) c.moveTo(x, y);
-      else c.lineTo(x, y);
+    for (let k = 0; k < starVertices.length; k++) {
+      const [x, y] = starVertices[k];
+      if (k === 0) c.moveTo(r * x, r * y);
+      else c.lineTo(r * x, r * y);
     }
     c.closePath();
   }
@@ -73,6 +84,16 @@ const View = (() => {
     contour(c, inner);
     c.fillStyle = fill;
     c.fill("evenodd");
+  }
+  // A translucent sleeve follows the silhouette, including both ends of a Hold.
+  // Geometry here scales in playfield units even on a high-DPI export canvas.
+  function exShell(c, contour, radius, colors) {
+    for (const [outer, inner, tint] of [
+      [1.29, 1.20, colors[0] + "1e"],
+      [1.20, 1.12, colors[0] + "54"],
+      [1.12, 1.048, colors[0] + "ae"],
+      [1.048, 0.995, colors[2]],
+    ]) band(c, contour, radius * outer, radius * inner, tint);
   }
   function gloss(c, r, colors) {
     const g = c.createLinearGradient(-r, -r, r * 0.65, r);
@@ -89,37 +110,25 @@ const View = (() => {
   }
   function reflection(c, x, y, centerX = 0) {
     const g = c.createLinearGradient(centerX - x, -y, centerX + x, y);
-    g.addColorStop(0, "#fff5ed5c");
-    g.addColorStop(0.28, "#fff5ed31");
-    g.addColorStop(0.52, "#fff5ed00");
-    g.addColorStop(0.84, "#fff5ed00");
-    g.addColorStop(1, "#fff5ed23");
+    g.addColorStop(0, "#fff5ef63");
+    g.addColorStop(0.16, "#fff8f5bb");
+    g.addColorStop(0.29, "#fff3f456");
+    g.addColorStop(0.39, "#fff4ee0a");
+    g.addColorStop(0.57, "#fff4ee00");
+    g.addColorStop(0.79, "#fff4ee00");
+    g.addColorStop(0.90, "#fff5ef55");
+    g.addColorStop(1, "#fff5ef12");
     return g;
   }
-  function star(c, x, y, r, colors, rotation, double = false) {
+  function star(c, x, y, r, colors, rotation) {
     c.save();
     c.translate(x, y);
     c.rotate(rotation);
-    function draw() {
-      // Nested filled silhouettes preserve the five acute tips even at high DPI.
-      band(c, starContour, r * 1.14, r * 0.4, "#21142b");
-      band(c, starContour, r * 1.085, r * 0.45, "#dfcdd9");
-      band(c, starContour, r * 1.0, r * 0.55, gloss(c, r, colors));
-      band(
-        c,
-        starContour,
-        r * 0.58,
-        r * 0.5,
-        colors === palettes.tap ? "#7fcfd4" : colors[2],
-      );
-    }
-    if (double) {
-      c.save();
-      c.rotate(Math.PI / 5);
-      draw();
-      c.restore();
-    }
-    draw();
+    band(c, starContour, r * 1.14, r * 0.4, "#21142b");
+    c.shadowBlur = 0;
+    band(c, starContour, r * 1.085, r * 0.45, colors === slideRiders.br ? "#c3a99d" : "#dfcdd9");
+    band(c, starContour, r, r * 0.55, gloss(c, r, colors));
+    band(c, starContour, r * 0.58, r * 0.5, colors[3] || "#7fcfd4");
     c.restore();
   }
 
@@ -160,12 +169,36 @@ const View = (() => {
       c.fill();
       c.restore();
     }
+    if (colors[3]) {
+      // A saturated rear bevel reads orange even where the bright face of a
+      // BREAK arrow is only a few screen pixels wide.
+      c.beginPath();
+      c.moveTo(-10.8, -16.8);
+      c.lineTo(-7.9, -16.8);
+      c.lineTo(2.3, 0);
+      c.lineTo(-7.9, 16.8);
+      c.lineTo(-10.8, 16.8);
+      c.lineTo(-0.6, 0);
+      c.closePath();
+      c.fillStyle = colors[3];
+      c.fill();
+    }
     c.restore();
   }
 
-  function slide(c, n, chart, t, lead, size) {
-    if (t < n.t - lead * 0.7 || t >= n.end) return;
-    const colors = palette(n);
+  function slide(c, n, chart, t, lead, size, progress) {
+    if (t < n.t - lead * 0.7 || (!progress && t >= n.end)) return;
+    const cleared = progress?.map(events => {
+      let lo = 0, hi = events.length;
+      while (lo < hi) {
+        const mid = (lo+hi) >>> 1;
+        if (events[mid][0] <= t) lo = mid+1; else hi = mid;
+      }
+      return lo ? events[lo-1][1] : 0;
+    });
+    const grade = n.br ? "br" : n.each ? "each" : null;
+    const colors = grade ? slideRails[grade] : palettes.slide;
+    const starColors = grade ? slideRiders[grade] : palettes.tap;
     c.save();
     c.globalAlpha = clamp((t - n.t + lead * 0.7) / (0.32 * lead));
     let start = n.shoot;
@@ -174,35 +207,36 @@ const View = (() => {
         end = start + n.lengths[j],
         p = clamp((t - start) / n.lengths[j]);
       const branches = chart.paths[shape] || [];
-      if (t < end && branches.length) {
+      if ((progress || t < end) && branches.length) {
         if (branches.length === 3) {
-          for (let i = 1; i <= 11; i++) {
-            const at = i / 12;
-            if (at < p) continue;
+          c.lineJoin = "miter";
+          c.lineCap = "butt";
+          // Each rib joins the three trace positions at the same play time.
+          for (const at of fanBars) {
+            if (at < (cleared ? Math.min(...cleared) : p)) continue;
             const a = sample(branches[0], at),
-              b = sample(branches[1], at + 0.025),
+              b = sample(branches[1], at),
               d = sample(branches[2], at);
             c.beginPath();
-            c.moveTo(a[0], a[1]);
-            c.lineTo(b[0], b[1]);
-            c.lineTo(d[0], d[1]);
-            c.lineJoin = "round";
-            c.lineCap = "round";
-            stroke(c, ink, 12 * size);
-            stroke(c, colors[0], 8 * size);
+            c.moveTo(a[0],a[1]);
+            c.lineTo(b[0],b[1]);
+            c.lineTo(d[0],d[1]);
+            stroke(c, fanColors[grade || "normal"], (9 + 5 * at) * size);
           }
         } else {
           const path = branches[0],
             count = chart.arrowCounts[shape];
           for (let i = 1; i < count; i++) {
             const at = i / count;
-            if (at < p) continue;
+            if (cleared ? j+at < cleared[0] : at < p) continue;
             const [x, y, a] = sample(path, at);
             chevron(c, x, y, a, size, colors);
           }
         }
-        if (t >= start || (j === 0 && t >= n.t && !n.hide)) {
+        if (t < end && (t >= start || (j === 0 && t >= n.t && !n.hide))) {
           for (const branch of branches) {
+            // All three fan paths share one star until they start moving.
+            if (branches.length === 3 && p === 0 && branch !== branches[1]) continue;
             const [x, y, angle] = sample(branch, p);
             if (t >= start && p > 0) {
               const tail = Math.min(p, 0.055 / n.lengths[j]);
@@ -224,11 +258,6 @@ const View = (() => {
               c.restore();
             }
             const armed = clamp((t - n.t) / Math.max(0.001, n.shoot - n.t));
-            const starColors = n.br
-              ? palettes.br
-              : n.each
-                ? palettes.each
-                : palettes.tap;
             star(
               c,
               x,
@@ -248,39 +277,88 @@ const View = (() => {
     return ClassicMotion.outer(flow, n.hs, n.t - t);
   }
   function guide(c, key, r, scale, color) {
-    if (scale < 0.08) return;
-    const a = ((key * 45 - 112.5) * Math.PI) / 180,
-      spread = 0.57;
+    if (scale <= 0.3) return;
     c.save();
-    c.rotate(a);
-    const g = c.createLinearGradient(
-      0,
-      -r * Math.sin(spread),
-      0,
-      r * Math.sin(spread),
-    );
-    g.addColorStop(0, color + "00");
-    g.addColorStop(0.3, color + "65");
-    g.addColorStop(0.5, color + "c0");
-    g.addColorStop(0.7, color + "65");
+    c.rotate(((key * 45 - 112.5) * Math.PI) / 180);
+    // The near side follows the head. Fade around the playfield at the same radius.
+    const g = c.createLinearGradient(r, 0, -r, 0);
+    g.addColorStop(0, color + "ee");
+    g.addColorStop(0.017, color + "d8"); // 15° away from the head
+    g.addColorStop(0.067, color + "86"); // 30°
+    g.addColorStop(0.146, color + "48"); // 45°
+    g.addColorStop(0.25, color + "22"); // 60°
+    g.addColorStop(0.5, color + "0c"); // 90°
+    g.addColorStop(0.75, color + "03");
     g.addColorStop(1, color + "00");
-    c.globalAlpha = scale * 0.64;
-    c.beginPath();
-    c.arc(0, 0, r, -spread, spread);
-    stroke(c, g, 1.4);
+    c.globalAlpha = clamp((scale - 0.3) / 0.3);
+    circle(c, 0, 0, r, g, (3.2 * r) / 240);
     c.restore();
+  }
+  function headFace(c, contour, colors, innerScale = 1) {
+    band(c, contour, 26.25, 14.8 * innerScale, "#352537");
+    c.shadowBlur = 0;
+    band(c, contour, 25.8, 15.3 * innerScale, "#dfcad9");
+    band(c, contour, 24.1, 16.8 * innerScale, gloss(c, 24, colors));
+    band(c, contour, 24.1, 16.8 * innerScale, "#fff3f20d");
+  }
+  // The ten edges share a fine bevel. Alternating facets catch the light
+  // all the way around the face without brightening the EX outline.
+  const starFacets = new Path2D();
+  for (let k = 0; k < starVertices.length; k += 2) {
+    const [tx, ty] = starVertices[k], [vx, vy] = starVertices[k + 1];
+    starFacets.moveTo(23.4 * tx, 23.4 * ty);
+    starFacets.lineTo(23.4 * vx, 23.4 * vy);
+    starFacets.lineTo(17 * vx, 17 * vy);
+    starFacets.lineTo(19 * tx, 19 * ty);
+    starFacets.closePath();
+  }
+  function starHead(c, n, colors, t) {
+    c.rotate((t - n.t) * (n.spin || 4));
+    const scale = 29 / 26.25;
+    c.scale(scale, scale);
+    if (n.ex) {
+      // A constant-width outline stays visible in the notches between tips.
+      c.save();
+      c.lineJoin = "round";
+      for (let i = 0; i < (n.doubleStar ? 2 : 1); i++) {
+        c.beginPath();
+        starContour(c, 27.75);
+        stroke(c, colors[0] + "77", 6);
+        stroke(c, colors[2], 3.1);
+        stroke(c, "#fff5e9", 1.35);
+        c.rotate(Math.PI / 5);
+      }
+      c.restore();
+    }
+    for (let i = n.doubleStar ? 1 : 0; i >= 0; i--) {
+      c.save();
+      c.rotate(i * Math.PI / 5);
+      // Give the colored face room at the narrow valleys.
+      headFace(c, starContour, colors, 0.78);
+      if (n.br) {
+        c.save();
+        c.beginPath();
+        c.rect(0, -26.25, 26.25, 52.5);
+        c.clip();
+        band(c, starContour, 24.1, 15.1, "#f34810");
+        c.restore();
+      }
+      band(c, starContour, 24, 22.6, "#fff6ec78");
+      c.fillStyle = "#fff5ec61";
+      c.fill(starFacets);
+      band(c, starContour, 15.2, 13.4, colors[1] + "50");
+      if (n.each && !n.br)
+        band(c, starContour, 24.1, 16.8 * 0.78, colors[1] + "26");
+      c.restore();
+    }
   }
   function head(c, n, x, y, s, colors, t) {
     if (s < 0.015) return;
     c.save();
     c.translate(x, y);
     c.scale(s, s);
-    if (n.ex) {
-      c.shadowBlur = 4;
-      c.shadowColor = colors[0] + "ac";
-    }
     if (n.kind === "star") {
-      star(c, 0, 0, 24, colors, (t - n.t) * (n.spin || 4), n.doubleStar);
+      starHead(c, n, colors, t);
     } else {
       const contour = (g, r) => {
         g.moveTo(r, 0);
@@ -288,12 +366,8 @@ const View = (() => {
         g.closePath();
       };
       // A 100% Tap's light rim spans 51.6 units on the 480-unit judge circle.
-      band(c, contour, 26.25, 14.8, "#352537");
-      c.shadowBlur = 0;
-      band(c, contour, 25.8, 15.3, "#dfcad9");
-      band(c, contour, 24.1, 16.8, gloss(c, 24, colors));
-      band(c, contour, 24.1, 16.8, "#fff3f20d");
-      band(c, contour, 22.8, 19.4, reflection(c, 14, 16));
+      if (n.ex) exShell(c, contour, 26.25, colors);
+      headFace(c, contour, colors);
       for (let i = 0; i < 4; i++) {
         const a = ((n.key * 45 + i * 90 - 22.5) * Math.PI) / 180;
         c.beginPath();
@@ -305,6 +379,7 @@ const View = (() => {
         c.arc(0, 0, 21.2, -Math.PI * 0.5, Math.PI * 0.5);
         stroke(c, "#f34810", 5.8);
       }
+      band(c, contour, 23.4, 19.4, reflection(c, 15, 16));
       c.rotate(((n.key * 45 - 112.5) * Math.PI) / 180);
       c.scale(1.35, 0.76);
       const glint = c.createRadialGradient(0, 0, 0, 0, 0, 8.2);
@@ -339,11 +414,12 @@ const View = (() => {
     c.rotate(angle);
     c.translate(tail.r, 0);
     const active = t >= n.t;
-    if (n.ex || active) {
-      c.shadowColor = colors[0];
-      c.shadowBlur = active ? 4.5 : 3.5;
-    }
     const radius = 29.7 * s;
+    if (n.ex) exShell(c, contour, radius, colors);
+    if (active) {
+      c.shadowColor = colors[0];
+      c.shadowBlur = 4.5;
+    }
     band(c, contour, radius, radius * 0.58, "#241624");
     c.shadowBlur = 0;
     band(c, contour, radius * 0.988, radius * 0.62, "#ddcbd9");
@@ -358,8 +434,8 @@ const View = (() => {
     band(
       c,
       contour,
-      radius * 0.837,
-      radius * 0.752,
+      radius * 0.856,
+      radius * 0.743,
       reflection(c, dx / slope, dy / slope, half),
     );
     if (active) {
@@ -368,13 +444,13 @@ const View = (() => {
       c.fillStyle = colors[0] + "35";
       c.fill();
     }
-    {
-      const cx = length;
+    for (const cx of length > radius * 1.4 ? [0, length] : [length]) {
       c.save();
       c.translate(cx, 0);
       const shine = c.createRadialGradient(0, 0, 0, 0, 0, 9 * s);
       shine.addColorStop(0, "#e9d9e3");
-      shine.addColorStop(0.23, colors[2]);
+      shine.addColorStop(0.22, "#fff5ee");
+      shine.addColorStop(0.40, colors[2]);
       shine.addColorStop(1, colors[0] + "00");
       circle(c, 0, 0, 9 * s, shine, 0, true);
       c.restore();
@@ -382,8 +458,8 @@ const View = (() => {
     c.restore();
   }
 
-  function comboReadout(c, combo, t, count) {
-    const age = count ? t - combo[count - 1] : 1;
+  function comboReadout(c, combo, t, index, count = index) {
+    const age = index ? t - combo[index - 1] : 1;
     const pop = 1 + 0.075 * clamp(1 - age / 0.13) ** 2;
     c.save();
     c.scale(pop, pop);
@@ -427,7 +503,7 @@ const View = (() => {
     c.lineJoin = "miter";
     stroke(c, paint, width);
   }
-  function grade(c, n, xy, age) {
+  function grade(c, n, xy, age, result) {
     const a = Math.atan2(xy[1], xy[0]);
     const radius = Math.hypot(...xy);
     const slideEnd = n.kind === "slide";
@@ -471,7 +547,7 @@ const View = (() => {
     c.strokeText("PERFECT", 0, 2);
     c.fillStyle = "#fff9cf";
     c.fillText("PERFECT", 0, 2);
-    if (!slideEnd) {
+    if (!slideEnd && result === 0) {
       c.font = "900 7px Arial,sans-serif";
       c.lineWidth = 2.4;
       c.strokeStyle = "#69330a";
@@ -481,7 +557,7 @@ const View = (() => {
     }
     c.restore();
   }
-  function effect(c, n, xy, age, size, release = false) {
+  function effect(c, n, xy, age, size, release = false, result = 0) {
     if (n.kind.startsWith("touch")) {
       ClassicTouch.impact(c, n, xy, age, size, release);
       return;
@@ -538,7 +614,7 @@ const View = (() => {
       diamond(c, dist * Math.cos(a), dist * Math.sin(a), radius, paint);
     }
     c.restore();
-    if (age < 0.31 && (release || n.kind !== "hold")) grade(c, n, xy, age);
+    if (result <= 2 && age < 0.31 && (release || n.kind !== "hold")) grade(c, n, xy, age, result);
   }
 
   function eachArc(c, notes, t, flow) {
@@ -591,6 +667,18 @@ const View = (() => {
     const { c, w, h } = canvasContext(canvas, options.viewport);
     if (!w || !h) return;
     const z = Math.min((h - 8) / 550, (w - 12) / 550);
+    if (options.jacket && options.brightness > 0) {
+      const side = Math.min(w, h);
+      const image = options.jacket;
+      const crop = Math.min(image.width, image.height);
+      if (crop > 0) {
+        c.save();
+        c.globalAlpha = clamp(options.brightness / 100);
+        c.drawImage(image, (image.width - crop) / 2, (image.height - crop) / 2,
+          crop, crop, (w - side) / 2, (h - side) / 2, side, side);
+        c.restore();
+      }
+    }
     const margin = (w - 546 * z) / 2;
     if (margin > 16) {
       sideDecor(c, Math.min(0.55 * margin, 70), h / 2, h, 1);
@@ -600,7 +688,12 @@ const View = (() => {
     c.scale(z, z);
     circle(c, 0, 0, 240, "#c0c3c9", 1.45);
     if (options.sensors) SensorOverlay.draw(c, options.labels);
-    const combo = chart.combos || [];
+    for (let key = 1; key <= 8; key++) {
+      const [x, y] = point(key, 240);
+      circle(c, x, y, 3.1, "#f3f4f5", 0, true);
+    }
+    const hands = options.hands;
+    const combo = hands?.times ?? chart.combos ?? [];
     let lo = 0,
       hi = combo.length;
     while (lo < hi) {
@@ -608,7 +701,7 @@ const View = (() => {
       if (combo[m] <= t) lo = m + 1;
       else hi = m;
     }
-    comboReadout(c, combo, t, lo);
+    comboReadout(c, combo, t, lo, hands ? hands.combos[lo-1] || 0 : lo);
     const visible = [],
       effects = [],
       each = new Set();
@@ -625,31 +718,54 @@ const View = (() => {
     }
     for (let i = first; i < chart.notes.length; i++) {
       const n = chart.notes[i];
+      const grade = hands?.grades[i] ?? 0;
+      const hit = hands ? (grade < 7 ? hands.judged[i] : null) : n.t;
       if (n.t > latest) break;
       if (n.end < t - 0.92) continue;
       const inner = n.kind.startsWith("touch");
       const lead = (inner ? touchLead : outerLead) / n.hs;
       if (n.t > t + lead) continue;
       if (n.kind === "slide") {
-        slide(c, n, chart, t, lead, size);
-        if (t >= n.end && n.lastPoint) {
-          effects.push([n, n.lastPoint, t - n.end, true]);
+        if (!hands || t < hands.judged[i]) slide(c, n, chart, t, lead, size,hands?.progress[i]);
+        const finish = hands ? hit : n.end;
+        if (finish != null && t >= finish && t-finish < .9 && n.lastPoint) {
+          effects.push([n, n.lastPoint, t - finish, true, grade]);
         }
       } else {
-        if (t < n.end) visible.push([n, lead]);
+        const until = hands && hit != null && n.end === n.t ? hit : n.end;
+        if (t < until) visible.push([n, lead]);
         if (n.eachGroup && !each.has(n.eachGroup)) {
           each.add(n.eachGroup);
           eachArc(c, n.eachGroup, t, flow);
         }
         const xy = inner ? n.xy : point(n.key, 240);
         const hitLength = inner ? ClassicTouch.duration(n) : 0.37;
-        if (t >= n.t && t < n.t + hitLength)
-          effects.push([n, xy, t - n.t, false]);
-        if (n.end > n.t && t >= n.end) effects.push([n, xy, t - n.end, true]);
+        if (hit != null && t >= hit && t < hit + hitLength)
+          effects.push([n, xy, t - hit, false, grade]);
+        if (hit != null && n.end > n.t && t >= n.end) effects.push([n, xy, t - n.end, true, grade]);
+      }
+      const verdict = hands?.scoreTimes[i];
+      if (hands && grade>2 && t >= verdict && t < verdict+.45) {
+        const xy = n.kind === "slide" ? n.lastPoint : inner ? n.xy : point(n.key,240);
+        if (xy) {
+          c.save();
+          c.globalAlpha = Math.min(1,(verdict+.45-t)*5);
+          c.textAlign = "center";
+          c.font = "bold 10px Arial";
+          c.lineWidth = 3;
+          c.strokeStyle = "#20202b";
+          c.fillStyle = "#ff9e98";
+          const direction = hands.directions[i];
+          const label = (direction < 0 ? "FAST " : direction > 0 ? "LATE " : "")
+            + (grade < 6 ? "GREAT" : grade === 6 ? "GOOD" : "MISS");
+          c.strokeText(label,xy[0],xy[1]-14);
+          c.fillText(label,xy[0],xy[1]-14);
+          c.restore();
+        }
       }
     }
-    for (const [n, xy, age, release] of effects)
-      effect(c, n, xy, age, size, release);
+    for (const [n, xy, age, release, result] of effects)
+      effect(c, n, xy, age, size, release, result);
     for (const [n] of visible)
       if (!n.kind.startsWith("touch") && t <= n.t) {
         const { r, scale } = approach(n, t, flow);
@@ -666,6 +782,7 @@ const View = (() => {
         head(c, n, x, y, scale * size, colors, t);
       }
     }
+    if (hands) HandPlay.draw(c,hands,t);
   }
 
   function timeline(canvas, chart, time) {

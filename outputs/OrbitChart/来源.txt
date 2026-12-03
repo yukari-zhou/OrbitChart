@@ -87,3 +87,16 @@ https://github.com/Vanilagy/mp4-muxer
 https://github.com/TeamMajdata/MajdataPlay/blob/59262ab82dce0e64f6a659342222c97cf3bfdf26/Assets/Models/JudgeAreas.fbx
 https://github.com/TeamMajdata/MajdataPlay/blob/59262ab82dce0e64f6a659342222c97cf3bfdf26/Assets/Scenes/Init.unity
 https://maimai.sega.jp/news/2019-08-07/
+
+1.5.3 版曲绘
+全部 1,797 个曲目／谱型条目均配有离线曲绘，按图像内容去重后共 1,712 张。library/jacket-index.json 按曲目 ID 记录本地文件及原图地址。优先依据 SEGA 日本站曲名、艺术家及图片名匹配，历史条目按对应歌曲 ID 补充。来源条目数：SEGA 日本站 1,596，SimaiHub 24，落雪查分器 175，INOTE 2。
+https://maimai.sega.jp/data/maimai_songs.json
+https://maimaidx.jp/maimai-mobile/img/Music/
+https://simaihub.dev/
+https://maimai.lxns.net/
+https://adxdls.saop.cc/charts/444
+https://adxdls.saop.cc/charts/11879
+曲绘及原曲权利归各自权利人。
+
+双手演示的触区推进、判定时间窗、Hold 按压比例与 Touch 成组判定依据 MaiMuriDX 开发笔记中的公开实机研究。OrbitChart 按每份谱面的实际输入计算左右手路线和逐项判定。
+https://github.com/Minepig/MaiMuriDX/blob/master/docs/%E5%BC%80%E5%8F%91%E7%AC%94%E8%AE%B0.md

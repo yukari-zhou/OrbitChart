@@ -6,7 +6,7 @@ using System.Reflection;
 
 [assembly: AssemblyTitle("轨谱 Orbit")]
 [assembly: AssemblyDescription("本地舞萌谱面工坊")]
-[assembly: AssemblyVersion("1.5.0.0")]
+[assembly: AssemblyVersion("1.7.0.0")]
 internal static class Launcher
 {
     [STAThread]

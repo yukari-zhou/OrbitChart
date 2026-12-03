@@ -4,18 +4,20 @@ import mimetypes
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import uuid
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, unquote
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from chart import build, ROOT
+from chart import build, hand_preview, ROOT
 
 STORE = Path(
     os.environ.get("ORBIT_DATA")
@@ -24,11 +26,15 @@ STORE = Path(
 STORE.mkdir(parents=True, exist_ok=True)
 MEDIA = STORE / "media"
 MEDIA.mkdir(exist_ok=True)
+JACKETS = STORE / "jackets"
+JACKETS.mkdir(exist_ok=True)
 STATE = STORE / "player"
 STATE.mkdir(exist_ok=True)
 MEDIA_KEY = re.compile(r"[0-9a-f]{64}")
 save_lock = threading.Lock()
 analysis_lock = threading.Lock()
+hand_jobs = {}
+hand_lock = threading.Lock()
 last_seen = time.monotonic()
 close_time = None
 
@@ -41,6 +47,101 @@ def pack(v):
 
 def project_file(key):
     return STORE / (str(uuid.UUID(key)) + ".json")
+
+
+def jacket_type(data):
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    raise ValueError("曲绘格式须为 JPEG、PNG 或 WebP")
+
+
+def audio_extension(stream, original_name):
+    header = stream.read(16)
+    if header.startswith(b"ID3") and len(header) >= 10:
+        # ID3 tags also appear ahead of raw AAC frames.
+        size = 0
+        for value in header[6:10]:
+            size = (size << 7) | (value & 0x7F)
+        footer = 10 if header[3] == 4 and header[5] & 0x10 else 0
+        stream.seek(10 + size + footer)
+        header = stream.read(16)
+    if header.startswith(b"OggS"):
+        return ".ogg"
+    if header.startswith(b"fLaC"):
+        return ".flac"
+    if header[:4] in (b"RIFF", b"RF64", b"RIFX") and header[8:12] == b"WAVE":
+        return ".wav"
+    if header[4:8] == b"ftyp":
+        return ".m4a"
+    if header.startswith(b"\x1a\x45\xdf\xa3"):
+        return ".webm"
+    if header[:4] == b"FORM" and header[8:12] in (b"AIFF", b"AIFC"):
+        return ".aiff"
+    if len(header) >= 2 and header[0] == 0xFF:
+        if header[1] & 0xF6 == 0xF0:
+            return ".aac"
+        if header[1] & 0xE0 == 0xE0 and header[1] & 0x06:
+            return ".mp3"
+    # Some decodable files have leading padding or a nonstandard container header.
+    suffix = Path(original_name).suffix.lower()
+    suffix = {".mp4": ".m4a", ".opus": ".ogg", ".aif": ".aiff"}.get(suffix, suffix)
+    if suffix in (".ogg", ".flac", ".wav", ".m4a", ".aac", ".mp3", ".webm", ".aiff"):
+        return suffix
+    raise ValueError("无法识别已绑定配乐的文件格式，请重新绑定音频文件")
+
+
+def build_package(output, data):
+    text = data.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("缺少待导出的谱面源码")
+    library = ROOT / "library"
+    songs = None
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("maidata.txt", text.encode("utf-8"), zipfile.ZIP_DEFLATED)
+        for field, label, cache, folder, stem in (
+            ("audio", "配乐", MEDIA, "audio", "track"),
+            ("jacket", "曲绘", JACKETS, "jackets", "jacket"),
+        ):
+            ref = data.get(field + "Ref")
+            if ref is None:
+                continue
+            if not isinstance(ref, dict):
+                raise ValueError(label + "引用无效")
+            if ref.get("kind") == "user":
+                key = ref.get("key")
+                if not isinstance(key, str) or not MEDIA_KEY.fullmatch(key):
+                    raise ValueError(label + "引用无效")
+                base, path = cache, cache / key
+            elif ref.get("kind") == "demo":
+                base = ROOT / "ui"
+                path = base / ("demo.wav" if field == "audio" else "demo-jacket.jpg")
+            elif ref.get("kind") == "library":
+                if type(ref.get("id")) is not int:
+                    raise ValueError("曲目 ID 无效")
+                if songs is None:
+                    songs = {s["id"]: s for s in json.loads((library / "catalog.json").read_text("utf-8"))}
+                asset = songs.get(ref["id"], {}).get(field)
+                if not asset:
+                    raise ValueError("曲库中找不到已绑定的" + label)
+                base, path = library / folder, library / asset
+            else:
+                raise ValueError(label + "引用无效")
+            path = path.resolve()
+            if not path.is_relative_to(base.resolve()) or not path.is_file():
+                raise ValueError("已绑定的" + label + "文件缺失，请重新绑定后导出")
+            with path.open("rb") as source:
+                if field == "audio":
+                    suffix = audio_extension(source, str(ref.get("name") or path.name))
+                else:
+                    mime = jacket_type(source.read(12))
+                    suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}[mime]
+                source.seek(0)
+                with archive.open(stem + suffix, "w") as member:
+                    shutil.copyfileobj(source, member, length=256 * 1024)
 
 
 def write_atomic(path, data):
@@ -113,6 +214,11 @@ class Handler(BaseHTTPRequestHandler):
                 )
             if path.startswith("/api/project/"):
                 return self.respond(200, project_file(path.split("/")[-1]).read_bytes())
+            if path.startswith("/api/hand-progress/"):
+                with hand_lock:
+                    job=hand_jobs.get(path.rsplit("/",1)[-1])
+                    message=job["message"] if job else ""
+                return self.respond(200,pack({"message":message}))
             if path == "/api/settings" or path.startswith("/api/binding/"):
                 file = settings_file(path)
                 return self.respond(200, file.read_bytes() if file.exists() else b"{}")
@@ -123,6 +229,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(
                     200, (MEDIA / key).read_bytes(), "application/octet-stream"
                 )
+            if path.startswith("/api/jacket/"):
+                key = path.removeprefix("/api/jacket/")
+                if not MEDIA_KEY.fullmatch(key):
+                    raise FileNotFoundError
+                picture = (JACKETS / key).read_bytes()
+                return self.respond(200, picture, jacket_type(picture))
             if path == "/":
                 path = "/ui/index.html"
             if not path.startswith(("/ui/", "/library/")):
@@ -155,6 +267,21 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         try:
             size = int(self.headers.get("Content-Length", 0))
+            if path == "/api/jacket":
+                if not 0 < size <= 24 * 1024**2:
+                    raise ValueError("曲绘文件需在 24 MiB 以内")
+                if self.headers.get_content_type() not in (
+                    "application/octet-stream", "image/jpeg", "image/png", "image/webp"
+                ):
+                    return self.respond(415, b"{}")
+                data = self.rfile.read(size)
+                if len(data) != size:
+                    raise ValueError("曲绘传输不完整")
+                jacket_type(data)
+                key = hashlib.sha256(data).hexdigest()
+                if not (JACKETS / key).exists():
+                    write_atomic(JACKETS / key, data)
+                return self.respond(200, pack({"key": key}))
             if path == "/api/audio":
                 if not 0 < size <= 256 * 1024**2:
                     raise ValueError("配乐文件需在 256 MiB 以内")
@@ -177,6 +304,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(415, b"{}")
             data = json.loads(self.rfile.read(size))
             last_seen = time.monotonic()
+            if path == "/api/export-package":
+                with tempfile.TemporaryFile() as package:
+                    build_package(package, data)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Length", str(package.tell()))
+                    self.send_header("Content-Disposition", "attachment")
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    package.seek(0)
+                    try:
+                        shutil.copyfileobj(package, self.wfile, length=256 * 1024)
+                    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                        pass
+                return
             if path == "/api/settings" or path.startswith("/api/binding/"):
                 p = settings_file(path)
                 if path == "/api/settings":
@@ -197,10 +340,15 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("播放设置超出范围")
                     hits = data.get("hits")
                     saved = dict(flow=flow, touchFlow=touch_flow, scale=scale, rate=rate)
-                    for field in ("sensors", "sensorLabels"):
+                    if "jacketBrightness" in data:
+                        brightness = data["jacketBrightness"]
+                        if type(brightness) is not int or not 0 <= brightness <= 100:
+                            raise ValueError("曲绘亮度须在 0 到 100 之间")
+                        saved["jacketBrightness"] = brightness
+                    for field in ("sensors", "sensorLabels", "hands"):
                         if field in data:
                             if type(data[field]) is not bool:
-                                raise ValueError("判定分区设置无效")
+                                raise ValueError("播放显示设置无效")
                             saved[field] = data[field]
                     data = saved
                     if hits is not None:
@@ -233,11 +381,52 @@ class Handler(BaseHTTPRequestHandler):
                 with save_lock:
                     if path == "/api/settings" and p.exists():
                         previous = json.loads(p.read_text("utf8"))
-                        for field in ("hits", "sensors", "sensorLabels"):
+                        for field in (
+                            "hits",
+                            "sensors",
+                            "sensorLabels",
+                            "hands",
+                            "jacketBrightness",
+                        ):
                             if field not in data and field in previous:
                                 data[field] = previous[field]
                     write_atomic(p, pack(data))
                 return self.respond(200, b"{}")
+            if path == "/api/hand-cancel":
+                with hand_lock:
+                    job = hand_jobs.get(data["job"])
+                    if job:
+                        job["stop"].set()
+                return self.respond(200, b"{}")
+            if path == "/api/hands":
+                from hands import planning
+
+                token = str(uuid.UUID(data["job"])) if data.get("job") else None
+                job = {"message": "正在分配左右手…", "stop": threading.Event()}
+
+                def notify(message):
+                    if job["stop"].is_set():
+                        raise InterruptedError("双手规划已取消")
+                    if message:
+                        job["message"] = message
+
+                if token:
+                    with hand_lock:
+                        hand_jobs[token] = job
+                    planning.notify = notify
+                try:
+                    result = hand_preview(
+                        data["body"],
+                        float(data.get("first", 0)),
+                        float(data.get("bpm", 0)),
+                        float(data.get("rate", 1)),
+                    )
+                    return self.respond(200, pack(result))
+                finally:
+                    if token:
+                        planning.notify = None
+                        with hand_lock:
+                            hand_jobs.pop(token, None)
             if path in ("/api/preview", "/api/check"):
                 check = path.endswith("check")
                 if check and not analysis_lock.acquire(False):

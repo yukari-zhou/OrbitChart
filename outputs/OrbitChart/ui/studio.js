@@ -187,6 +187,11 @@ let chart = View.prepare({
   touchFlow = 0,
   showSensors = false,
   showSensorLabels = false,
+  showHands = false,
+  handPlan = null,
+  handPending = null,
+  handTicket = 0,
+  jacketBrightness = 30,
   noteScale = 1,
   rate = 1,
   ctx,
@@ -199,6 +204,10 @@ let chart = View.prepare({
   audioSeq = 0,
   audioPending = null,
   audioRef = null,
+  jacketSeq = 0,
+  jacketPending = null,
+  jacketImage = null,
+  jacketRef = null,
   libraryID = null,
   openSeq = 0,
   scorePending = null,
@@ -208,6 +217,54 @@ let chart = View.prepare({
 let achievement = Achievement.prepare(chart);
 let shownScore = null,
   shownRow = -1;
+const classicCountsTitle = $("noteCounts").title;
+function applyHands(plan) {
+  handPlan = plan;
+  achievement = Achievement.prepare(chart, plan);
+  cues = HitAudio.events(plan?.sounding ?? chart.notes);
+  const badge = $("autoMode");
+  $("handGrades").hidden = !plan;
+  badge.textContent = plan ? "双手模拟 · 全谱未达 P " + plan.misses.length : "AUTO PLAY";
+  badge.title = plan ? HandPlay.grades
+    .map((name, i) => name + "  " + plan.distribution[i]).join("\n") : "";
+  $("noteCounts").title = plan ? "模拟 PERFECT 数 / 全谱总数" : classicCountsTitle;
+  $("noteCounts").setAttribute("aria-label", plan ? "各类音符模拟 PERFECT 数与总数" : "各类音符已判定数与总数");
+  if (playing) rebase(currentTime());
+  refresh = true;
+}
+function loadHandPlan() {
+  const ticket = ++handTicket;
+  if (loadHandPlan.job) api("/api/hand-cancel", { job: loadHandPlan.job }).catch(() => {});
+  loadHandPlan.job = null;
+  applyHands(null);
+  handPending = null;
+  if (!showHands || !chart.notes.length) return;
+  const source = chart;
+  $("autoMode").textContent = "正在规划双手…";
+  const token = crypto.randomUUID();
+  loadHandPlan.job = token;
+  const progress = setInterval(async () => {
+    if (ticket !== handTicket) return;
+    try {
+      const status = await api("/api/hand-progress/" + token);
+      if (ticket === handTicket && loadHandPlan.job === token && status.message)
+        $("autoMode").textContent = status.message;
+    } catch {}
+  }, 1200);
+  const job = api("/api/hands", { ...payload(), rate, job: token }).then(data => {
+    if (ticket === handTicket && source === chart) applyHands(HandPlay.prepare(source, data));
+  }).catch(error => {
+    if (ticket === handTicket) {
+      $("autoMode").textContent = "双手规划失败";
+      toast(error.message || "双手规划失败");
+    }
+  }).finally(() => {
+    clearInterval(progress);
+    if (ticket === handTicket) { handPending = null; loadHandPlan.job = null; }
+  });
+  handPending = job;
+  return job;
+}
 const counterValues = Achievement.types.map(([, label]) => {
   const item = document.createElement("div");
   const name = document.createElement("dt");
@@ -217,7 +274,21 @@ const counterValues = Achievement.types.map(([, label]) => {
   $("noteCounts").append(item);
   return value;
 });
+const gradeValues = HandPlay.grades.map((grade, i) => {
+  const box = document.createElement("div");
+  const label = document.createElement("dt");
+  const value = document.createElement("dd");
+  label.textContent = i === 0 ? "CRITICAL" : grade;
+  box.title = grade;
+  box.append(label, value);
+  $("handGrades").append(box);
+  return value;
+});
 function updateScore(time) {
+  if (handPlan?.times.length) {
+    const label = HandPlay.status(handPlan, time);
+    if ($("autoMode").textContent !== label) $("autoMode").textContent = label;
+  }
   const row = Achievement.indexAt(achievement, time);
   if (shownScore === achievement && row === shownRow) return;
   shownScore = achievement;
@@ -228,6 +299,10 @@ function updateScore(time) {
     const current = achievement.counts[row * counterValues.length + i];
     value.textContent = current + "/" + achievement.totals[i];
   });
+  if (handPlan) {
+    const base = Achievement.indexAt(handPlan, time) * gradeValues.length;
+    gradeValues.forEach((value, i) => { value.textContent = handPlan.gradeCounts[base + i]; });
+  }
 }
 const payload = () => ({
   body: doc.get("inote_" + diff) || "",
@@ -241,6 +316,7 @@ function saveData() {
     text: encodeDoc(doc),
     diff,
     audioRef,
+    jacketRef,
     libraryID,
   };
 }
@@ -345,27 +421,32 @@ async function toggle() {
   ctx ??= new AudioContext();
   const wake = ctx.resume();
   if (scorePending) await scorePending;
+  else if (parseTimer != null) await parse();
+  if (handPending) await handPending;
+  if (showHands && chart.notes.length && !handPlan) return;
   if (version !== openSeq) return;
   if (!chart.notes.length) {
     toast("当前难度没有可播放的音符");
     return;
   }
-  const seq = audioSeq;
+  const seq = audioSeq, edit = revision;
   await wake;
   await HitAudio.load(ctx).catch((e) => toast(e.message || "未能载入音符音效"));
   if (audioPending) await audioPending;
-  if (seq !== audioSeq || playing) return;
+  if (seq !== audioSeq || version !== openSeq || edit !== revision || playing) return;
   playing = true;
   rebase(time >= chart.duration - 0.01 ? chart.start : time);
+  followPosition(time, true, true);
   playButton();
 }
-function seek(t) {
+function seek(t, reveal = true) {
   const seconds = Number(t);
   rebase(
     Number.isFinite(seconds)
       ? Math.min(chart.duration, Math.max(chart.start, seconds))
       : chart.start,
   );
+  followPosition(time, reveal, true);
 }
 function sfxTick(t) {
   if (!ctx) return;
@@ -405,15 +486,18 @@ function frame() {
           )
         : time;
     View.render($("ring"), chart, audible, flow, noteScale, touchFlow, {
+      jacket: jacketImage,
+      brightness: jacketBrightness,
       sensors: showSensors,
       labels: showSensorLabels,
+      hands: handPlan,
     });
     updateScore(audible);
+    followPosition(audible, playing);
     View.timeline($("density"), chart, time);
     $("seek").value = time;
     $("clock").textContent = $("stageTime").textContent = fmt(time);
-    $("currentBpm").textContent = (chart.bpm.findLast((x) => x[0] <= time) ||
-      chart.bpm[0] || [0, "—"])[1];
+    $("currentBpm").textContent = bpmAt(chart, audible);
     refresh = false;
   }
   requestAnimationFrame(frame);
@@ -497,9 +581,11 @@ function sourceSync() {
   $("highlight").scrollLeft = s.scrollLeft;
   $("gutter").scrollTop = s.scrollTop;
 }
-function paintSource() {
-  const s = $("source").value,
-    out = [];
+let sourceLines = [], sourceCues = [], sourceCueIndex = -1;
+let markedLine = null, markedNumber = null, markedCell = null;
+
+function syntaxHtml(s) {
+  const out = [];
   let i = 0;
   for (const m of s.matchAll(
     /\|\|[^\n]*|\([^)\n]*\)|\{[^}\n]*\}|\[[^\]\n]*\]|[1-8A-E][^,\s/\x60(){}]*/g,
@@ -518,14 +604,77 @@ function paintSource() {
     out.push('<span class="' + cls + '">' + esc(v) + "</span>");
     i = m.index + v.length;
   }
-  $("highlight").innerHTML = out.join("") + esc(s.slice(i)) + "\n";
-  $("gutter").textContent =
-    s
-      .split("\n")
-      .map((_, i) => i + 1)
-      .join("\n") + "\n";
+  return out.join("") + esc(s.slice(i));
+}
+
+function paintSource() {
+  sourceCues = [];
+  sourceCueIndex = -1;
+  markedLine = markedNumber = markedCell = null;
+  sourceLines = $("source").value.split("\n");
+  $("highlight").innerHTML = sourceLines.map(line => "<span>" + syntaxHtml(line) + "</span>").join("\n") + "\n";
+  if ($("gutter").childElementCount !== sourceLines.length)
+    $("gutter").innerHTML = sourceLines.map((_, i) =>
+      '<button type="button" tabindex="' + (i ? -1 : 0) + '" data-line="' + (i + 1) + '" title="从第 ' + (i + 1) + ' 行播放">' + (i + 1) + '</button>'
+    ).join("");
   sourceSync();
   cursor();
+}
+
+// Only expand a line into timed cells once it is reached. The textarea keeps
+// its native caret, selection and undo history while its mirror shows the beat.
+function markSourceCue(index) {
+  markedCell?.classList.remove("current-cell");
+  markedLine?.classList.remove("current-line");
+  markedNumber?.classList.remove("current-line");
+  markedLine = markedNumber = markedCell = null;
+  if (index < 0) return;
+  const [, number, cell] = sourceCues[index];
+  const line = $("highlight").children[number - 1];
+  if (!line) return;
+  if (!line.hasAttribute("data-cells")) {
+    const raw = sourceLines[number - 1];
+    const comment = raw.indexOf("||");
+    const body = comment < 0 ? raw : raw.slice(0, comment);
+    const cells = body.match(/[^,\x60]*[,\x60]|[^,\x60]+$/g) || [];
+    line.innerHTML = cells.map(s => "<span>" + syntaxHtml(s) + "</span>").join("")
+      + (comment < 0 ? "" : syntaxHtml(raw.slice(comment)));
+    line.dataset.cells = "";
+  }
+  markedLine = line;
+  markedNumber = $("gutter").children[number - 1];
+  markedCell = line.children[cell];
+  markedLine.classList.add("current-line");
+  markedNumber?.classList.add("current-line");
+  markedCell?.classList.add("current-cell");
+}
+
+function followPosition(seconds, reveal, force = false) {
+  if ($("codePane").hidden || $("studio").hidden) return;
+  // No DOM work between successive score positions, at any refresh rate.
+  if (!force && sourceCueIndex >= 0 && seconds >= sourceCues[sourceCueIndex][0]
+      && (sourceCueIndex + 1 === sourceCues.length || seconds < sourceCues[sourceCueIndex + 1][0])) return;
+  let lo = 0, hi = sourceCues.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (sourceCues[mid][0] <= seconds) lo = mid + 1;
+    else hi = mid;
+  }
+  const index = lo - 1;
+  if (index !== sourceCueIndex) {
+    sourceCueIndex = index;
+    markSourceCue(index);
+  }
+  if (!reveal || !$("followSource").checked || !markedCell) return;
+  const box = $("source");
+  const viewport = box.getBoundingClientRect(), rect = markedCell.getBoundingClientRect();
+  const top = rect.top - viewport.top, left = rect.left - viewport.left;
+  const margin = Math.min(rect.height, box.clientHeight / 5);
+  if (top < margin || top + rect.height > box.clientHeight - margin)
+    box.scrollTop += top - box.clientHeight * 0.35;
+  if (left < 2 || left + Math.min(rect.width, box.clientWidth - 16) > box.clientWidth - 4)
+    box.scrollLeft += left - Math.min(30, box.clientWidth / 8);
+  sourceSync();
 }
 function cursor() {
   const s = $("source"),
@@ -542,15 +691,30 @@ function loadSource() {
   s.scrollTop = s.scrollLeft = 0;
   paintSource();
 }
+function bpmAt(score, seconds) {
+  const points = score.bpm;
+  let lo = 0, hi = points.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (points[mid][0] <= seconds) lo = mid + 1;
+    else hi = mid;
+  }
+  return points[Math.max(0, lo - 1)]?.[1] ?? "—";
+}
+function chartDesigner() {
+  return doc.get("des_" + diff)?.trim() || doc.get("des")?.trim() || "未署名";
+}
+function difficultyLabel(d) {
+  const level = doc.get("lv_" + d)?.trim();
+  return names[d] + (level ? "  " + level : "");
+}
 function summary() {
   $("songTitle").textContent = doc.get("title") || "未命名谱面";
   $("songArtist").textContent = doc.get("artist") || "未填写艺术家";
+  $("songDesigner").textContent = $("songDesigner").title = "谱师　" + chartDesigner();
   options(
     $("difficulty"),
-    difficultyKeys().map((d) => [
-      d,
-      names[d] + (doc.get("lv_" + d) ? "  " + doc.get("lv_" + d) : ""),
-    ]),
+    difficultyKeys().map((d) => [d, difficultyLabel(d)]),
   );
   $("difficulty").value = String(diff);
   $("diffTag").textContent = names[diff];
@@ -580,14 +744,17 @@ async function parse(jump = null) {
     };
   }
   if (v !== revision || key !== loadSeq) return;
+  parseTimer = null;
   chart = View.prepare(next);
-  achievement = Achievement.prepare(chart);
-  cues = HitAudio.events(chart.notes);
+  markSourceCue(-1);
+  sourceCues = next.sourceCues || [];
+  sourceCueIndex = -1;
+  const planning = loadHandPlan();
   chart.scoreDuration = chart.duration;
   updateDuration();
   $("seek").min = chart.start;
   $("seek").max = chart.duration;
-  seek(jump ?? time);
+  seek(jump ?? time, false);
   const c = {};
   chart.notes.forEach((n) => {
     const k = { star: "tap", touchhold: "touch" }[n.kind] || n.kind;
@@ -597,6 +764,7 @@ async function parse(jump = null) {
     .map((k) => k.toUpperCase() + " " + (c[k] || 0))
     .join("　·　");
   displayResults();
+  await planning;
 }
 function updateDuration() {
   if (chart.scoreDuration == null) return;
@@ -606,12 +774,16 @@ function updateDuration() {
   refresh = true;
 }
 async function openDoc(text, want, id, sourceLabel, at = null, binding = {}) {
-  const ticket = ++openSeq;
+  const ticket = binding.ticket ?? ++openSeq;
+  if (ticket !== openSeq) return false;
   const incoming = splitDoc(text);
   await flushSave();
   if (ticket !== openSeq) return false;
   pause();
   noAudio();
+  jacketSeq++;
+  jacketPending = null;
+  applyJacket(null, null);
   libraryID = binding.songId ?? null;
   clearTimeout(parseTimer);
   doc = incoming;
@@ -632,7 +804,8 @@ async function openDoc(text, want, id, sourceLabel, at = null, binding = {}) {
     ? attachMusic(binding.readBytes, binding.name, false)
     : restoreMusic(incoming, binding);
   scorePending = parse(at ?? Math.min(0, payload().first));
-  await Promise.all([scorePending, loading]);
+  const jacketLoad = loadJacket(incoming, binding);
+  await Promise.all([scorePending, loading, jacketLoad]);
   if (ticket !== openSeq) return false;
   scorePending = null;
   playButton();
@@ -643,7 +816,10 @@ function showTab(check) {
   $("checkPane").hidden = !check;
   $("codeTab").classList.toggle("active", !check);
   $("checkTab").classList.toggle("active", check);
-  if (!check) sourceSync();
+  if (!check) {
+    sourceSync();
+    followPosition(time, playing, true);
+  }
 }
 function showPage(id) {
   if (id !== "studio") pause();
@@ -657,6 +833,36 @@ function showPage(id) {
   }
   refresh = true;
 }
+$("source").addEventListener("pointerdown", pause);
+$("gutter").addEventListener("keydown", (ev) => {
+  const target = ev.key === "ArrowDown" ? ev.target.nextElementSibling
+    : ev.key === "ArrowUp" ? ev.target.previousElementSibling : null;
+  if (!target) return;
+  ev.preventDefault();
+  target.focus({preventScroll: true});
+  const row = target.getBoundingClientRect(), box = $("source").getBoundingClientRect();
+  if (row.top < box.top) $("source").scrollTop += row.top - box.top;
+  if (row.bottom > box.bottom) $("source").scrollTop += row.bottom - box.bottom;
+  sourceSync();
+});
+$("gutter").addEventListener("focusin", (ev) => {
+  const current = $("gutter").querySelector('[tabindex="0"]');
+  if (current) current.tabIndex = -1;
+  ev.target.tabIndex = 0;
+});
+on("gutter", "click", async (ev) => {
+  const button = ev.target.closest("button[data-line]");
+  if (!button) return;
+  const current = openSeq, edit = revision, number = Number(button.dataset.line);
+  if (scorePending) await scorePending;
+  if (parseTimer != null) await parse();
+  if (current !== openSeq || edit !== revision) return;
+  const at = chart.lineTimes?.[number - 1];
+  if (at == null) return toast("这一行没有可播放的谱面位置");
+  seek(at);
+  if (!playing) await toggle();
+});
+on("followSource", "change", () => followPosition(time, true, true));
 on("source", "input", () => {
   pause();
   doc.set("inote_" + diff, $("source").value);
@@ -707,6 +913,7 @@ on("rate", "change", () => {
   const t = currentTime();
   rate = +$("rate").value;
   rebase(t);
+  if (showHands) loadHandPlan();
   saveSettings();
 });
 on("flow", "input", () => {
@@ -715,11 +922,29 @@ on("flow", "input", () => {
   refresh = true;
 });
 on("flow", "change", saveSettings);
+function showJacketBrightness() {
+  $("jacketBrightness").value = jacketBrightness;
+  $("jacketValue").textContent = jacketBrightness + "%";
+}
+on("jacketBrightness", "input", () => {
+  jacketBrightness = +$("jacketBrightness").value;
+  showJacketBrightness();
+  refresh = true;
+});
+on("jacketBrightness", "change", saveSettings);
+on("chooseJacket", "click", () => $("jacketFile").click());
 function syncSensorSwitches() {
+  $("handOverlay").checked = showHands;
   $("sensorOverlay").checked = showSensors;
   $("sensorLabels").checked = showSensorLabels;
   $("sensorLabels").disabled = !showSensors;
 }
+$("handOverlay").closest("label").addEventListener("click", e => e.stopPropagation());
+on("handOverlay", "change", () => {
+  showHands = $("handOverlay").checked;
+  loadHandPlan();
+  saveSettings();
+});
 for (const id of ["sensorOverlay", "sensorLabels"]) {
   $(id)
     .closest("label")
@@ -749,6 +974,8 @@ function saveSettings() {
     touchFlow,
     sensors: showSensors,
     sensorLabels: showSensorLabels,
+    hands: showHands,
+    jacketBrightness,
     scale: noteScale,
     rate,
     hits: { ...hitPrefs },

@@ -86,60 +86,86 @@ const ClassicTouch = (() => {
   function holdPanel(c, shift, colors) {
     c.save();
     c.translate(shift, -shift);
+    // A closed panel has two straight radial edges, a short shoulder at each
+    // end and a broad bevel across its outside face.
     c.beginPath();
-    c.moveTo(1, -1);
-    c.lineTo(1, -30.3);
-    c.quadraticCurveTo(2, -31.1, 3.7, -29.6);
-    c.lineTo(29.6, -3.7);
-    c.quadraticCurveTo(31.1, -2, 30.3, -1);
+    c.moveTo(1.15, -5.6);
+    c.lineTo(1.15, -27.3);
+    c.quadraticCurveTo(1.15, -30.4, 4.2, -30);
+    c.quadraticCurveTo(7.1, -29.7, 9.4, -27.6);
+    c.lineTo(27.6, -9.4);
+    c.quadraticCurveTo(29.7, -7.1, 30, -4.2);
+    c.quadraticCurveTo(30.4, -1.15, 27.3, -1.15);
+    c.lineTo(5.6, -1.15);
+    c.quadraticCurveTo(2.8, -2.8, 1.15, -5.6);
     c.closePath();
     outline(c, "#172c32", 3.8);
     outline(c, "#c4d4bd", 1.75);
-    const surface = c.createLinearGradient(0, 0, 17, -19);
+    const surface = c.createLinearGradient(0, 0, 18.8, -18.8);
     surface.addColorStop(0, colors[2]);
-    surface.addColorStop(0.38, colors[1]);
-    surface.addColorStop(0.8, colors[1]);
+    surface.addColorStop(0.29, colors[1]);
+    surface.addColorStop(0.78, colors[1]);
+    surface.addColorStop(0.94, colors[0]);
     surface.addColorStop(1, colors[0]);
     c.fillStyle = surface;
     c.fill();
     c.restore();
   }
 
+  // The meter is a bevelled band. A radial wipe reveals its colored quarters.
+  function gaugeContour(path, radius, corner) {
+    path.moveTo(-radius / 2, -radius / 2);
+    path.arcTo(0, -radius, radius, 0, corner);
+    path.arcTo(radius, 0, 0, radius, corner);
+    path.arcTo(0, radius, -radius, 0, corner);
+    path.arcTo(-radius, 0, 0, -radius, corner);
+    path.closePath();
+  }
+  const gaugeBand = new Path2D();
+  gaugeContour(gaugeBand, 54, 14);
+  gaugeContour(gaugeBand, 36.5, 8.5);
+  const gaugeFaces = [
+    ["#98562a", "#de7c39", "#fa9951", "#ffd19b"],
+    ["#9b7423", "#e6b820", "#ffe134", "#fff5a0"],
+    ["#25735c", "#37ae83", "#61cf9c", "#b0e7aa"],
+    ["#236798", "#318fc4", "#55bbdf", "#ade5ee"],
+  ];
+
   function holdGauge(c, fraction, elapsed) {
-    // Each quarter has equal length. Tracing the four edges keeps the
-    // completion boundary locked to the corresponding colored panel.
-    const r = 39;
-    const points = [
-      [0, -r],
-      [r, 0],
-      [0, r],
-      [-r, 0],
-      [0, -r],
-    ];
     c.save();
-    c.lineJoin = "round";
-    c.beginPath();
-    c.arc(0, 0, 36 + 6 * ((elapsed * 3) % 1), 0, turn);
-    outline(
-      c,
-      "rgba(255,240,98," + 0.35 * (1 - ((elapsed * 3) % 1)) + ")",
-      2.4,
-    );
-    for (let i = 0; i < 4; i++) {
-      const amount = clamp(4 * fraction - i);
-      if (amount === 0) break;
-      const [x, y] = points[i],
-        [nx, ny] = points[i + 1];
-      const ex = x + (nx - x) * amount,
-        ey = y + (ny - y) * amount;
+    c.fillStyle = "rgba(13,18,17,.26)";
+    c.fill(gaugeBand, "evenodd");
+    if (fraction > 0) {
+      c.save();
       c.beginPath();
-      c.moveTo(x, y);
-      c.lineTo(ex, ey);
-      outline(c, "#67431e", 8);
-      outline(c, panels[i][0], 6.8);
-      outline(c, "#e9d37b", 1.6);
-      if (amount < 1) disk(c, ex, ey, 2.1, "#ffffeb");
+      c.moveTo(0, 0);
+      c.arc(0, 0, 58, -Math.PI / 2, -Math.PI / 2 + fraction * turn);
+      c.closePath();
+      c.clip();
+      c.clip(gaugeBand, "evenodd");
+      for (let i = 0; i < Math.ceil(4 * fraction); i++) {
+        const colors = gaugeFaces[i];
+        const bevel = c.createLinearGradient(18, -18, 27, -27);
+        bevel.addColorStop(0, colors[0]);
+        bevel.addColorStop(0.14, colors[1]);
+        bevel.addColorStop(0.52, colors[1]);
+        bevel.addColorStop(0.83, colors[2]);
+        bevel.addColorStop(1, colors[3]);
+        c.fillStyle = bevel;
+        c.fillRect(0, -56, 56, 56);
+        c.rotate(Math.PI / 2);
+      }
+      c.restore();
     }
+    const phase = (elapsed * 4) % 1;
+    const radius = 24 + 32 * phase;
+    const opacity = Math.min(1, elapsed * 7) * Math.sin(phase * Math.PI);
+    const wave = c.createRadialGradient(0, 0, radius - 4, 0, 0, radius + 4);
+    wave.addColorStop(0, "rgba(255,229,71,0)");
+    wave.addColorStop(0.42, "rgba(255,232,76," + 0.36 * opacity + ")");
+    wave.addColorStop(0.53, "rgba(255,248,147," + 0.68 * opacity + ")");
+    wave.addColorStop(1, "rgba(255,224,53,0)");
+    disk(c, 0, 0, radius + 4, wave);
     c.restore();
   }
 
@@ -154,10 +180,6 @@ const ClassicTouch = (() => {
     c.translate(...n.xy);
     c.scale(size, size);
     c.lineJoin = "round";
-    if (held && t >= n.t) {
-      const elapsed = t - n.t;
-      holdGauge(c, clamp(elapsed / Math.max(0.001, n.end - n.t)), elapsed);
-    }
     c.save();
     c.globalAlpha *= clamp(p / 0.2);
     for (let i = 0; i < 4; i++) {
@@ -173,6 +195,10 @@ const ClassicTouch = (() => {
       outline(c, "rgba(255,255,247," + clamp((p - 0.965) / 0.02) + ")", 2.5);
     }
     c.restore();
+    if (held && t >= n.t) {
+      const elapsed = t - n.t;
+      holdGauge(c, clamp(elapsed / Math.max(0.001, n.end - n.t)), elapsed);
+    }
     disk(c, 0, 0, 5.1, "#0b3542");
     disk(c, 0, 0, 3.95, held ? blue[1] : colors[1]);
     disk(c, -0.65, -0.8, 1.45, held ? blue[4] : colors[4]);

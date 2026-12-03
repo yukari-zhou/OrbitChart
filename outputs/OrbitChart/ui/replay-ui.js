@@ -35,7 +35,7 @@
     const scale = s.format.width / 1280;
     const fixed = { width: 680, height: 680, pixelRatio: scale };
     const sans = '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif';
-    let titleLines;
+    let titleLines, designerLines;
     let surface = null,
       g = null,
       background = null;
@@ -53,6 +53,24 @@
       }
       g.fillText(value, x, y);
     }
+    function wrap(value, font, width, limit) {
+      g.font = font;
+      const lines = [""];
+      for (const ch of value) {
+        const i = lines.length - 1;
+        if (g.measureText(lines[i] + ch).width <= width) {
+          lines[i] += ch;
+        } else if (i < limit - 1) {
+          lines.push(ch);
+        } else {
+          const tail = Array.from(lines[i]);
+          while (tail.length && g.measureText(tail.join("") + "…").width > width) tail.pop();
+          lines[i] = tail.join("") + "…";
+          break;
+        }
+      }
+      return lines;
+    }
     return (canvas, t) => {
       if (surface !== canvas) {
         surface = canvas;
@@ -67,8 +85,11 @@
       g.fillRect(0, 0, 1280, 720);
       View.render(board, s.chart, t, s.flow, s.size, s.touchFlow, {
         viewport: fixed,
+        jacket: s.jacket,
+        brightness: s.jacketBrightness,
         sensors: s.sensors,
         labels: s.sensorLabels,
+        hands: s.handsPlan,
       });
       // Canvas coordinates are logical 1280 × 720. Both axes stay centered at every preset.
       g.drawImage(
@@ -84,33 +105,24 @@
         right = 995,
         rail = 248;
       const titleFont = "bold 28px " + sans;
-      if (!titleLines) {
-        g.font = titleFont;
-        titleLines = [""];
-        for (const ch of s.title) {
-          const i = titleLines.length - 1;
-          if (
-            i < 2 &&
-            titleLines[i] &&
-            g.measureText(titleLines[i] + ch).width > rail
-          )
-            titleLines.push(ch);
-          else titleLines[i] += ch;
-        }
+      const creditFont = "17px " + sans;
+      titleLines ??= wrap(s.title, titleFont, rail, 3);
+      designerLines ??= wrap("谱师　" + s.designer, creditFont, rail, 2);
+      let y = 248 - 18 * (titleLines.length - 1) - 11 * (designerLines.length - 1);
+      for (const line of titleLines) {
+        text(line.trim(), left, y, titleFont, "#ebeaf2", rail);
+        y += 36;
       }
-      titleLines.forEach((value, i) =>
-        text(value.trim(), left, 254 + 36 * i, titleFont, "#ebeaf2", rail),
-      );
-      const extra = 36 * (titleLines.length - 1);
-      text(s.artist, left, 292 + extra, "17px " + sans, "#b5b4c4", rail);
-      text(
-        s.difficulty,
-        left,
-        333 + extra,
-        "bold 17px " + sans,
-        "#c6aee8",
-        rail,
-      );
+      if (s.artist) {
+        text(s.artist, left, y, creditFont, "#b5b4c4", rail);
+        y += 25;
+      }
+      for (const line of designerLines) {
+        text(line, left, y, creditFont, "#b5b4c4", rail);
+        y += 23;
+      }
+      text(s.difficulty, left, y + 12, "bold 17px " + sans, "#c6aee8", rail);
+      text(bpmAt(s.chart, t) + " BPM", left, y + 39, "17px Consolas, monospace", "#c7cbd6", rail);
       const fraction = Math.max(
         0,
         Math.min(
@@ -133,6 +145,9 @@
       const score = s.achievement;
       const row = Achievement.indexAt(score, t);
       text("达成率", right, 208, "18px " + sans, "#b5bdca");
+      if (s.handsPlan)
+        text(HandPlay.status(s.handsPlan, t),
+          right, 176, "15px " + sans, "#a7bbcd");
       text(
         (score.values[row - 1] ?? 0).toFixed(4) + "%",
         right,
@@ -141,7 +156,7 @@
         "#f2edf9",
         rail,
       );
-      text("已判定 / 总数", right, 312, "15px " + sans, "#99a5b4");
+      text(s.handsPlan ? "PERFECT / 总数" : "已判定 / 总数", right, 312, "15px " + sans, "#99a5b4");
       Achievement.types.forEach(([, label], i) => {
         const y = 346 + i * 36;
         text(label, right, y, "18px " + sans, "#b1b9c5");
@@ -157,6 +172,16 @@
         );
         g.textAlign = "left";
       });
+      if (s.handsPlan) {
+        const offset = Achievement.indexAt(s.handsPlan, t) * HandPlay.grades.length;
+        HandPlay.grades.forEach((name, i) => {
+          const y = 536 + i * 22;
+          text(name, right, y, "14px " + sans, "#a6afbd", rail - 42);
+          g.textAlign = "right";
+          text(String(s.handsPlan.gradeCounts[offset + i]), right + rail, y, "15px Consolas, monospace", "#d7dce5");
+          g.textAlign = "left";
+        });
+      }
     };
   }
 
@@ -222,11 +247,14 @@
     const ticket = openSeq;
     if (scorePending) await scorePending;
     if (audioPending) await audioPending;
+    if (jacketPending) await jacketPending;
     if (ticket !== openSeq || dialog.open) return;
     // Flush a pending source edit before taking the export snapshot.
     await parse(time);
     if (ticket !== openSeq || dialog.open) return;
     if (!chart.notes.length) return toast("当前难度没有可录制的音符");
+    if (handPending) await handPending;
+    if (ticket !== openSeq || (showHands && !handPlan)) return;
     session = {
       chart,
       achievement,
@@ -235,15 +263,17 @@
       touchFlow,
       rate,
       size: noteScale,
+      jacket: jacketImage,
+      jacketBrightness,
       sensors: showSensors,
       sensorLabels: showSensorLabels,
+      handsPlan: handPlan,
       hits: { ...hitPrefs },
       cursor: Math.max(chart.start, Math.min(time, chart.duration)),
       title: doc.get("title") || "未命名谱面",
       artist: doc.get("artist") || "",
-      difficulty:
-        names[diff] +
-        (doc.get("lv_" + diff) ? "  " + doc.get("lv_" + diff) : ""),
+      designer: chartDesigner(),
+      difficulty: difficultyLabel(diff),
       ready: false,
     };
     clearDownload();

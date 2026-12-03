@@ -14,6 +14,9 @@ if TYPE_CHECKING:
 
 
 class SimaiNote(metaclass=ABCMeta):
+    # The diagnostic checker conservatively models overlapping releases.
+    # Replays can use the exact simultaneous sensor states instead.
+    overlap_releases = True
     def __init__(self, cursor: tuple[int, int, str], moment: float):
         """
         Base class of all simai notes.
@@ -455,7 +458,7 @@ class SimaiSlideChain(SimaiNote):
             # try to skip current area
             for pad in self.judge_sequence[self.cur_area_idx + 1]:
                 # if a pad has just been release in this tick, treat it as still being pressed
-                if pad_states[pad] is not None or pad_up_this_tick[pad] is not None:
+                if pad_states[pad] is not None or (self.overlap_releases and pad_up_this_tick[pad] is not None):
                     self.pressing = pad
                     self.cur_area_idx += 1
                     self.area_judge_actions[self.cur_area_idx] = ((pad_states[pad] or pad_up_this_tick[pad]), now)
@@ -569,7 +572,7 @@ class SimaiWifi(SimaiNote):
 
         if self.cur_area_idxes[lane] < self.total_area_num - 1:
             for pad in self.info.tri_judge_sequence[lane][self.cur_area_idxes[lane] + 1]:
-                if pad_states[pad] is not None or pad_up_this_tick[pad] is not None:
+                if pad_states[pad] is not None or (self.overlap_releases and pad_up_this_tick[pad] is not None):
                     self.pressing[lane] = pad
                     self.cur_area_idxes[lane] += 1
                     self.area_judge_actions[lane][self.cur_area_idxes[lane]] = (
