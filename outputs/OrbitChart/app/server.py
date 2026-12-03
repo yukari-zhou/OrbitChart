@@ -345,10 +345,21 @@ class Handler(BaseHTTPRequestHandler):
                         if not isinstance(layout, dict):
                             raise ValueError("面板尺寸无效")
                         wing, upper = layout.get("wing"), layout.get("upper")
-                        if (type(wing) is not int or not 190 <= wing <= 320 or
+                        if (type(wing) is not int or not 150 <= wing <= 500 or
                             type(upper) is not int or not (upper == 0 or 380 <= upper <= 1000)):
                             raise ValueError("面板尺寸无效")
                         saved["layout"] = {"wing": wing, "upper": upper}
+                        for field in ("previewWidth", "txtWidth"):
+                            if field in layout:
+                                size = layout[field]
+                                if type(size) is not int or not 0 <= size <= 10000:
+                                    raise ValueError("面板宽度无效")
+                                saved["layout"][field] = size
+                        if "wave" in layout:
+                            wave = layout["wave"]
+                            if type(wave) is not int or not 0 <= wave <= 1000:
+                                raise ValueError("波形栏宽度无效")
+                            saved["layout"]["wave"] = wave
                     if "jacketBrightness" in data:
                         brightness = data["jacketBrightness"]
                         if type(brightness) is not int or not 0 <= brightness <= 100:

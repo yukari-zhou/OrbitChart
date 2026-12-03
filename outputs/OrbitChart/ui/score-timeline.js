@@ -1,6 +1,6 @@
 "use strict";
 const ScoreTimeline = (() => {
-  const plot = document.getElementById("scorePlot"), panel = document.getElementById("scoreInspector");
+  const plot = document.getElementById("scorePlot");
   const hint = document.getElementById("inspectHint"), defaultHint = hint.textContent;
   const top = 26;
   let tempoChart, segments = [], drawn = null, start = 0, span = 8, markers = [];
@@ -125,7 +125,7 @@ const ScoreTimeline = (() => {
 
   function render(score,seconds) {
     const w=plot.clientWidth,h=plot.clientHeight,dpr=window.devicePixelRatio||1;
-    if(w<100 || h<=top) return;
+    if(w<16 || h<=top) return;
     span=Number($("inspectSpan").value);
     start=score.start+Math.floor(Math.max(0,Math.min(seconds,score.duration-.000001)-score.start)/span)*span;
     const end=Math.max(start+.001,Math.min(score.duration,start+span));
@@ -134,7 +134,8 @@ const ScoreTimeline = (() => {
     if(drawn && drawn.score===score && drawn.start===start && drawn.end===end &&
       drawn.w===w && drawn.h===h && drawn.dpr===dpr) return;
     hint.textContent=defaultHint;
-    const timeWidth=47, waveWidth=Math.max(34,Math.round(w*.21)), keysLeft=timeWidth+waveWidth+4;
+    const waveOnly=w<110, timeWidth=w<195?0:47;
+    const waveWidth=waveOnly?w:Math.max(25,Math.round(w*.21)), keysLeft=timeWidth+waveWidth+4;
     const touchWidth=Math.max(30,Math.round(w*.11)), lane=(w-keysLeft-touchWidth)/8;
     const laneX=i=>i===8?w-touchWidth/2:keysLeft+(i+.5)*lane;
     drawn={score,start,end,w,h,dpr,lane,touchWidth};markers=[];
@@ -142,10 +143,10 @@ const ScoreTimeline = (() => {
     const c=plot.getContext("2d");c.scale(dpr,dpr);
     c.fillStyle="#181b24";c.fillRect(0,0,w,h);
     c.font="11px Segoe UI, sans-serif";c.textAlign="center";
-    c.fillStyle="#d5dbe3";c.fillText("时间",timeWidth/2,17);
+    c.fillStyle="#d5dbe3";if(timeWidth)c.fillText("时间",timeWidth/2,17);
     c.fillStyle="#8de4ad";c.fillText("波形",timeWidth+waveWidth/2,17);
     wave(c,timeWidth,waveWidth,h,1/dy);
-    for(let i=0;i<9;i++){
+    for(let i=0;!waveOnly && i<9;i++){
       const xx=laneX(i), width=i===8?touchWidth:lane;
       c.fillStyle=i%2?"#242630":"#1d2029";c.fillRect(xx-width/2,top,width,h-top);
       c.fillStyle="#d6d8e2";c.fillText(i===8?"触区":String(i+1),xx,17);
@@ -160,11 +161,11 @@ const ScoreTimeline = (() => {
     });
     const interval=Math.max(.125,2**Math.ceil(Math.log2(34/dy)));
     c.fillStyle="#bfc5d1";
-    for(let t=Math.ceil(start/interval)*interval;t<end;t+=interval)
+    for(let t=Math.ceil(start/interval)*interval;timeWidth && t<end;t+=interval)
       c.fillText(fmt(t),timeWidth/2,Math.min(h-2,y(t)+10),timeWidth-3);
     let lo=0,hi=score.notes.length,lastPadY=-Infinity;
     while(lo<hi){const m=(lo+hi)>>>1;if(score.endPrefix[m]<start)lo=m+1;else hi=m;}
-    for(let i=lo;i<score.notes.length;i++){
+    for(let i=lo;!waveOnly && i<score.notes.length;i++){
       const n=score.notes[i];if(n.t>end) break;
       const touch=n.kind.startsWith("touch"), key=touch?8:n.key-1;
       if(key<0 || key>8) continue;
@@ -218,16 +219,17 @@ const ScoreTimeline = (() => {
   }
   function attach(){
     function drawer(open) {
-      panel.classList.toggle("drawerOpen",open);
+      $("waveDock").classList.toggle("drawerOpen",open);
+      if(open) WorkspaceLayout.revealWave();
       $("inspectToggle").setAttribute("aria-expanded",String(open));
       drawn=null; refresh=true;
       if(open) plot.focus({preventScroll:true});
       else $("inspectToggle").focus({preventScroll:true});
     }
-    $("inspectToggle").onclick=()=>drawer(!panel.classList.contains("drawerOpen"));
+    $("inspectToggle").onclick=()=>drawer(!$("waveDock").classList.contains("drawerOpen"));
     $("inspectClose").onclick=()=>drawer(false);
-    panel.addEventListener("keydown",e=>{
-      if(e.key==="Escape" && panel.classList.contains("drawerOpen")) drawer(false);
+    $("waveDock").addEventListener("keydown",e=>{
+      if(e.key==="Escape" && $("waveDock").classList.contains("drawerOpen")) drawer(false);
     });
     new ResizeObserver(()=>{drawn=null;refresh=true;}).observe(plot);
     $("inspectSpan").onchange=()=>{drawn=null;refresh=true;};

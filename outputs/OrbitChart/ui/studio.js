@@ -840,7 +840,6 @@ function showPage(id) {
   }
   refresh = true;
 }
-$("source").addEventListener("pointerdown", pause);
 $("gutter").addEventListener("keydown", (ev) => {
   const target = ev.key === "ArrowDown" ? ev.target.nextElementSibling
     : ev.key === "ArrowUp" ? ev.target.previousElementSibling : null;

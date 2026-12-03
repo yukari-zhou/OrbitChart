@@ -1522,24 +1522,49 @@ dialog::backdrop {
 
 
 .panelGrip { display: none; }
-@media (min-width: 1101px) {
+#waveDock { display: flex; justify-content: flex-end; min-width: 0; min-height: 0; }
+#waveDock #waveGrip { display: grid; width: 14px; flex: none; touch-action: none; place-items: center; cursor: col-resize; }
+#waveDock #waveGrip::after { content: ""; width: 3px; height: 40px; border-radius: 3px; background: #b4a8ca; }
+#waveDock.folded #waveGrip::after { content: "波形"; writing-mode: vertical-rl; width: auto; height: auto; padding-block: 4px; background: transparent; color: #685182; font-size: 11px; }
+#waveDock.folded #scoreInspector { visibility: hidden; border: 0; }
+#waveDock #scoreInspector { flex: none; width: calc((100% - 14px) * var(--wave-share, 1)); container-type: inline-size; }
+@container (max-width: 245px) {
+  .inspectTools { flex-wrap: wrap; gap: 4px; padding-inline: 6px; }
+  .inspectHead { padding-inline: 6px; }
+}
+@container (max-width: 170px) {
+  .inspectHead, .inspectTools { flex-wrap: wrap; }
+  .inspectHead h2 { font-size: 13px; }
+  #inspectHint { display: none; }
+}
+@container (max-width: 110px) {
+  .inspectHead, .inspectTools { display: none; }
+}
+#editorDock { min-width: 0; min-height: 0; display: flex; }
+#editorCard { flex: none; min-width: 0; width: min(var(--txt-width, 100%), calc(100% - 12px)); }
+#txtGrip { flex: none; width: 12px; }
+#workspace :is(#txtGrip,#previewGrip,#heightGrip) {
+  display: grid; place-items: center; cursor: col-resize; touch-action: none; user-select: none; outline-offset: -2px;
+}
+#workspace .panelGrip::after { content: ""; width: 3px; height: 34px; background: #cec7df; border-radius: 3px; }
+#workspace .panelGrip:is(:hover,:focus-visible,.dragging)::after { background: #8169bf; }
+#workspace #heightGrip { cursor: row-resize; }
+#workspace #heightGrip::after { width: 34px; height: 3px; }
+@media (min-width: 701px) {
+  main:has(#studio:not([hidden])) { max-width: 1920px; padding-inline: clamp(12px, 1.5vw, 28px); }
   .workspace {
-    --wing: 26%;
-    gap: 0;
-    grid-template-columns: max(230px, var(--wing)) 12px minmax(0, 1fr) 12px max(230px, var(--wing));
-    grid-template-rows: clamp(380px, var(--upper, calc(45vh + 158px)), max(380px, min(1000px, calc(100vh - 150px)))) 12px auto;
+    --preferred-height: clamp(380px, var(--upper, calc(58vh + 158px)), max(380px, min(1000px, calc(100vh - 125px))));
+    gap: 0; grid-template-columns: var(--dock-width, 0px) var(--dock-gap, 0px) var(--preview-width, 50%) 12px minmax(0, 1fr);
+    grid-template-rows: min(var(--preview-width, 50vw), var(--preferred-height)) 12px minmax(min-content, 1fr);
+    min-height: calc(var(--preferred-height) + 135px);
   }
-  #scoreInspector { grid-area: 1 / 1 / 4 / 2; }
+  #waveDock { grid-area: 1 / 1 / 4 / 2; }
   .workspace > .preview { grid-area: 1 / 3; min-height: 0; }
-  .workspace > .editor { grid-area: 1 / 5; min-width: 0; min-height: 0; }
-  .workspace > .transport { grid-area: 3 / 3 / 4 / 6; margin: 0; }
-  .panelGrip { display: grid; place-items: center; cursor: col-resize; touch-action: none; user-select: none; outline-offset: -2px; }
-  .panelGrip::after { content: ""; width: 3px; height: 34px; background: #cec7df; border-radius: 3px; }
-  .panelGrip:hover::after, .panelGrip:focus-visible::after, .panelGrip.dragging::after { background: #8169bf; }
-  #waveGrip { grid-area: 1 / 2 / 4 / 3; }
-  #editorGrip { grid-area: 1 / 4; }
-  #heightGrip { grid-area: 2 / 3 / 3 / 6; cursor: row-resize; }
-  #heightGrip::after { width: 34px; height: 3px; }
+  #editorDock { grid-area: 1 / 5 / 4 / 6; contain: size; }
+  .workspace > .transport { grid-area: 3 / 3; align-self: start; margin: 0; min-width: 0; }
+  .workspace > .transport .transportrow { flex-wrap: wrap; gap: 5px; }
+  #previewGrip { grid-area: 1 / 4 / 4 / 5; }
+  #heightGrip { grid-area: 2 / 3; }
 }
 #scoreInspector { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .inspectHead, .inspectTools { display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
@@ -1554,11 +1579,65 @@ dialog::backdrop {
 #inspectHint { padding: 0 12px 8px; height: 24px; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; color: #665f72; font-size: 11px; }
 #inspectToggle, #inspectClose { display: none; }
 @media (max-width: 1100px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
-  .workspace .editor { height: 385px; }
-  .workspace > .transport { grid-row: 2; margin: 0; }
+
   #inspectToggle, #inspectClose { display: inline-flex; }
-  #scoreInspector { display: none; }
-  #scoreInspector.drawerOpen { display: flex; position: fixed; left: 8px; top: 64px; bottom: 12px;
-    width: min(340px, calc(100vw - 16px)); z-index: 25; box-shadow: 0 8px 36px #21153244; }
+  #waveDock { display: none; }
+  #waveDock.drawerOpen { display: flex; position: fixed; left: 8px; top: 64px; bottom: 12px;
+    width: min(354px, calc(100vw - 16px)); z-index: 25; pointer-events: none; }
+  #waveDock > * { pointer-events: auto; }
+  #waveDock.drawerOpen #scoreInspector { box-shadow: 0 8px 36px #21153244; }
+}
+
+/* Windowed playback reserves a separate statistics rail, including on narrow windows. */
+.preview:not(:fullscreen) > .fieldLayout {
+  --score-rail: clamp(86px, 6.5vw, 112px);
+  flex-direction: row;
+  align-items: center;
+  container-type: size;
+}
+.preview:not(:fullscreen) #stage {
+  flex: 1; min-width: 0;
+  height: 100%;
+}
+.preview:not(:fullscreen) #ring {
+  inset: 0; margin: auto; width: calc(100% - 2 * var(--score-rail)); height: 100%;
+}
+.preview:not(:fullscreen) .stageTop { right: auto; left: 8px; top: 9px; flex-direction: column; align-items: flex-start; gap: 4px; }
+@container (max-width: 550px) {
+  .preview:not(:fullscreen) .cardhead { height: 38px; flex-shrink: 0; }
+  .preview:not(:fullscreen) .visualControls { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 8px; padding: 4px 8px; }
+  .preview:not(:fullscreen) .visualControls > div { min-width: 0; max-width: none; gap: 4px; }
+  .preview:not(:fullscreen) .visualControls input { width: 0; min-width: 12px; }
+  .preview:not(:fullscreen) .song { padding: 4px 8px; gap: 5px; min-height: 49px; }
+  .preview:not(:fullscreen) .song .art { width: 32px; height: 32px; }
+  .preview:not(:fullscreen) .song h3 { font-size: 14px; }
+  .preview:not(:fullscreen) .songtext span { font-size: 10px; }
+}
+.preview:not(:fullscreen) .stageScore {
+  position: absolute; inset: 50% 0 auto auto; transform: translateY(-50%); width: var(--score-rail);
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; padding: 4px 5px; border: 0; text-align: right;
+  max-height: 100%; overflow-y: auto; pointer-events: auto;
+}
+.preview:not(:fullscreen) .stageScore output { font-size: clamp(13px, 1.9cqw, 16px); }
+.preview:not(:fullscreen) :is(#noteCounts,#handGrades) { grid-template-columns: 1fr; gap: 3px; font-size: 10px; }
+.preview:not(:fullscreen) :is(#noteCounts,#handGrades) div { flex-wrap: nowrap; justify-content: space-between; }
+.preview:not(:fullscreen) > .stageBottom {
+  position: static; flex: none; flex-wrap: wrap; gap: 4px; padding: 4px 8px; background: #121823;
+}
+.preview:not(:fullscreen) .stageStatus { flex-wrap: wrap; gap: 4px; }
+.preview:not(:fullscreen) .sensorSwitch { white-space: nowrap; }
+.preview:fullscreen > .stageBottom {
+  grid-area: 2 / 1; align-self: end; position: relative; inset: auto;
+  z-index: 1; margin: 0 17px 12px;
+}
+@media (max-width: 700px) {
+  .workspace { grid-template-columns: minmax(0, 1fr) 12px; grid-template-rows: auto auto auto; gap: 6px 0; }
+  .workspace > .preview, .workspace > .transport { width: var(--preview-width, 100%); max-width: 100%; grid-column: 1; }
+  .workspace > .preview { grid-row: 1; height: var(--mobile-card-height, auto); }
+  .preview:not(:fullscreen) > .fieldLayout { flex: 1 1 auto; }
+  .workspace > .transport { grid-row: 2; margin: 0; }
+  #previewGrip { grid-row: 1; grid-column: 1 / 3; justify-self: start; margin-left: var(--preview-width); width: 12px; }
+  #editorDock { grid-row: 3; grid-column: 1 / 3; height: 385px; }
+  #editorCard { height: 100%; }
+  #workspace #heightGrip { display: none; }
 }
