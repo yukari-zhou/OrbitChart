@@ -17,6 +17,7 @@
     <script defer src="/ui/vendor/mp4-muxer.js"></script>
     <script defer src="/ui/replay-export.js"></script>
     <script defer src="/ui/score-timeline.js"></script>
+    <script defer src="/ui/workspace-layout.js"></script>
     <script defer src="/ui/studio.js"></script>
     <script defer src="/ui/grid-edit.js"></script>
     <script defer src="/ui/replay-ui.js"></script>
@@ -56,7 +57,7 @@
             </button>
           </div>
         </div>
-        <div class="workspace">
+        <div class="workspace" id="workspace">
           <aside id="scoreInspector" class="card" aria-label="波形与排键">
             <div class="inspectHead">
               <h2>波形与排键</h2>
@@ -77,6 +78,7 @@
             </div>
             <div id="inspectHint">点击波形对音，点击音符定位谱码。</div>
           </aside>
+          <div class="panelGrip" id="waveGrip" role="separator" tabindex="0" aria-label="调整左侧波形栏宽度" aria-controls="scoreInspector" aria-orientation="vertical" title="拖动调整侧栏宽度，双击恢复默认"></div>
           <article class="preview card">
             <div class="cardhead">
               <h2><i data-i="disc"></i>圆盘预览</h2>
@@ -276,7 +278,8 @@
               ></button>
             </div>
           </article>
-          <article class="editor card">
+          <div class="panelGrip" id="editorGrip" role="separator" tabindex="0" aria-label="调整右侧编辑器宽度" aria-controls="editorCard" aria-orientation="vertical" title="拖动调整编辑器宽度，双击恢复默认"></div>
+          <article class="editor card" id="editorCard">
             <div class="tabs">
               <button id="codeTab" class="active" data-i="code">谱面编辑</button
               ><button id="checkTab" data-i="pulse">
@@ -347,7 +350,7 @@
               <div id="results"></div>
             </div>
           </article>
-        </div>
+          <div class="panelGrip" id="heightGrip" role="separator" tabindex="0" aria-label="调整圆盘与编辑器高度" aria-controls="stage editorCard" aria-orientation="horizontal" title="拖动调整上方面板高度，双击恢复默认"></div>
         <article class="transport card">
           <div class="timehead">
             <h2><i data-i="wave"></i>播放时间轴</h2>
@@ -390,6 +393,7 @@
           </div>
 
         </article>
+        </div>
         <div class="below">
           <span id="counts"></span><span><kbd>Space</kbd> 播放 / 暂停</span>
         </div>

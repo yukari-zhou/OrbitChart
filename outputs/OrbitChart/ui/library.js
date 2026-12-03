@@ -676,6 +676,7 @@ setInterval(() => fetch("/api/ping").catch(() => {}), 15000);
 async function start() {
   const ticket = ++openSeq;
   const prefs = await api("/api/settings");
+  WorkspaceLayout.restore(prefs.layout);
   if (prefs.flow >= 1 && prefs.flow <= 12) {
     const maximum = prefs.touchFlow === undefined ? 10 : 10.25;
     flow = Math.min(maximum, Math.round(prefs.flow * 4) / 4);

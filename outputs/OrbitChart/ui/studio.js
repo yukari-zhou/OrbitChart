@@ -998,6 +998,7 @@ let settingsWrites = Promise.resolve();
 function saveSettings() {
   const values = {
     flow,
+    layout: WorkspaceLayout.settings(),
     touchFlow,
     sensors: showSensors,
     rotateStars,

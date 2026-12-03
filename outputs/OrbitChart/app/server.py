@@ -340,6 +340,15 @@ class Handler(BaseHTTPRequestHandler):
                         raise ValueError("播放设置超出范围")
                     hits = data.get("hits")
                     saved = dict(flow=flow, touchFlow=touch_flow, scale=scale, rate=rate)
+                    if "layout" in data:
+                        layout = data["layout"]
+                        if not isinstance(layout, dict):
+                            raise ValueError("面板尺寸无效")
+                        wing, upper = layout.get("wing"), layout.get("upper")
+                        if (type(wing) is not int or not 190 <= wing <= 320 or
+                            type(upper) is not int or not (upper == 0 or 380 <= upper <= 1000)):
+                            raise ValueError("面板尺寸无效")
+                        saved["layout"] = {"wing": wing, "upper": upper}
                     if "jacketBrightness" in data:
                         brightness = data["jacketBrightness"]
                         if type(brightness) is not int or not 0 <= brightness <= 100:
@@ -388,6 +397,7 @@ class Handler(BaseHTTPRequestHandler):
                             "hands",
                             "rotateStars",
                             "metronome",
+                            "layout",
                             "jacketBrightness",
                         ):
                             if field not in data and field in previous:
